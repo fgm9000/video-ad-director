@@ -98,7 +98,7 @@ description: "Atomic task list for video-ad-director (001-video-ad-director)"
 
 - [x] T028 [US3] Create multi-stage non-root `Dockerfile` (including `ffmpeg`, `LICENSE`, `README.md` for hatchling) and `.dockerignore` (`!README.md`) (`FR-010`, `FR-022`)
 - [x] T029 [US3] Create `.github/workflows/deploy.yml` (GCP WIF/OIDC deploy to `fgm9000-portfolio` with `--min-instances=0 --max-instances=1 --concurrency=10 --memory=512Mi --cpu=1 --timeout=120`, unified Secret Manager bindings for `openrouter-api-key`, `pexels-api-key`, `video-ad-director-demo-key`, `video-ad-director-job-secret`, and `/health` smoke test) (`FR-022`)
-- [ ] T030 [US5] Configure unified OpenRouter prepaid balance and API key credit cap (`OPENROUTER_API_KEY`), then run 1 live smoke test on `google/veo-3.1-lite` (`720p`, `9:16`, `generate_audio: false`) and OpenRouter (`gemini-3.5-flash-lite` + `gemini-3.7-flash` at `1 fps`) recording latency and token usage (`FR-010`, `FR-013`)
+- [x] T030 [US5] Configure unified OpenRouter prepaid balance and API key credit cap (`OPENROUTER_API_KEY`), then run 1 live smoke test on `google/veo-3.1-lite` (`720p`, `9:16`, `generate_audio: false`) and OpenRouter (`gemini-3.5-flash-lite` + `gemini-3.7-flash` at `1 fps`) recording latency and token usage (`FR-010`, `FR-013`)
 
 ---
 
