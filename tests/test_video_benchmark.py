@@ -1,8 +1,11 @@
 """Unit tests for the 40-clip video benchmark dataset, CLI, blind review HTML, and scorer."""
 
+import asyncio
+import base64
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +19,7 @@ from video_ad_director.constants import (
     STOCK_QUERY_MAX_WORDS,
     STOCK_QUERY_MIN_WORDS,
 )
+from video_ad_director.exceptions import JudgeClientError
 from video_ad_director.models import JudgeVerdict
 from video_ad_director.prompt import SAFE_ZONE_DECLARATION
 from video_ad_director.settings import Settings
@@ -94,12 +98,18 @@ def test_benchmark_specs_prompts_and_stock_queries() -> None:
 
 
 def _assert_blind_html_valid(html_text: str, clip_ids: list[str]) -> None:
-    """Verify blind_review.html leaks no source/split metadata and orders via SHA-256."""
+    """Verify blind_review.html hides source/split/id/scene metadata and orders via SHA-256."""
     assert "openrouter_video" not in html_text
     assert "pexels_stock" not in html_text
     assert "split" not in html_text.lower()
     assert "http://" not in html_text
     assert "https://" not in html_text
+    assert "Clip #01" in html_text
+    headings = re.findall(r"<h3>(.*?)</h3>", html_text)
+    assert len(headings) == len(clip_ids)
+    for heading in headings:
+        assert "Scene 1" not in heading
+        assert all(f"<h3>{cid}" not in html_text and cid not in heading for cid in clip_ids)
     card_ids = re.findall(r'data-cid="([^"]+)"', html_text)
     expected = sorted(clip_ids, key=lambda cid: hashlib.sha256(cid.encode("utf-8")).hexdigest())
     assert card_ids == expected
@@ -256,3 +266,159 @@ def test_score_half_a_b_counts_and_routing_savings(
     assert routing["hybrid_total_usd"] == pytest.approx(0.90)
     assert routing["savings_usd"] == pytest.approx(1.26)
     assert routing["savings_pct"] == pytest.approx(58.33)
+
+
+def test_generate_judge_backfill_without_regenerating_clip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify --run-judge backfills judge_verdict on saved clips without submit_scene."""
+    out_dir = tmp_path / "backfill"
+    base = [
+        "generate",
+        "--mode",
+        "dry-run",
+        "--output-dir",
+        str(out_dir),
+        "--limit-ai",
+        "1",
+        "--limit-stock",
+        "0",
+    ]
+    assert video_benchmark.main(base) == 0
+    before = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert before["ai_01"]["judge_verdict"] is None
+
+    call_count = 0
+    orig = FakeVideoClient.submit_scene
+
+    async def spy(self: FakeVideoClient, scene_number: Literal[1, 2, 3], p: str) -> QueuedVideoJob:
+        nonlocal call_count
+        call_count += 1
+        return await orig(self, scene_number, p)
+
+    monkeypatch.setattr(FakeVideoClient, "submit_scene", spy)
+    assert video_benchmark.main([*base, "--run-judge"]) == 0
+    assert call_count == 0
+    after = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert after["ai_01"]["judge_verdict"] is not None
+
+
+def test_generate_dry_run_with_concurrency(tmp_path: Path) -> None:
+    """Verify dry-run with --concurrency 2 completes cleanly."""
+    out_dir = tmp_path / "concurrent"
+    args = [
+        "generate",
+        "--mode",
+        "dry-run",
+        "--output-dir",
+        str(out_dir),
+        "--limit-ai",
+        "2",
+        "--limit-stock",
+        "2",
+        "--concurrency",
+        "2",
+        "--run-judge",
+    ]
+    assert video_benchmark.main(args) == 0
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest) == 4
+    assert all(e["status"] == "completed" and e["judge_verdict"] for e in manifest.values())
+
+
+class _FakeProcess:
+    """Minimal async subprocess stub for testing _LocalFileFrameExtractor."""
+
+    def __init__(
+        self,
+        *,
+        returncode: int = 0,
+        stderr: bytes = b"",
+        timeout_once: bool = False,
+    ) -> None:
+        self.returncode = returncode
+        self._stderr = stderr
+        self._timeout_once = timeout_once
+        self.killed = False
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        if self._timeout_once:
+            self._timeout_once = False
+            raise TimeoutError("timed out")
+        return (b"", self._stderr)
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+async def test_local_file_frame_extractor_success_and_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """_LocalFileFrameExtractor validates local path/params and encodes extracted JPEGs."""
+    extractor = video_benchmark._LocalFileFrameExtractor(timeout_seconds=5.0)
+    with pytest.raises(JudgeClientError):
+        await extractor.extract_frames_b64(str(tmp_path / "missing.mp4"))
+    clip_file = tmp_path / "clip.mp4"
+    clip_file.write_bytes(b"MP4DATA")
+    with pytest.raises(JudgeClientError):
+        await extractor.extract_frames_b64(str(clip_file), fps=0)
+
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+    )
+
+    async def fake_exec(*cmd: object, **kwargs: object) -> _FakeProcess:
+        del kwargs
+        assert cmd[0] == "/usr/bin/ffmpeg"
+        out_pattern = Path(str(cmd[-1]))
+        (out_pattern.parent / "frame_001.jpg").write_bytes(b"synthetic-jpeg-bytes")
+        return _FakeProcess(returncode=0)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    frames = await extractor.extract_frames_b64(str(clip_file))
+    assert frames == [base64.b64encode(b"synthetic-jpeg-bytes").decode("ascii")]
+
+
+async def test_local_file_frame_extractor_failure_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """_LocalFileFrameExtractor raises JudgeClientError on OSError, timeout, bad exit, 0 frames."""
+    extractor = video_benchmark._LocalFileFrameExtractor(timeout_seconds=1.0)
+    clip_file = tmp_path / "clip.mp4"
+    clip_file.write_bytes(b"MP4DATA")
+    monkeypatch.setattr(shutil, "which", lambda _name: "ffmpeg")
+
+    async def raise_os_error(*cmd: object, **kwargs: object) -> _FakeProcess:
+        del cmd, kwargs
+        raise OSError("ffmpeg missing")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", raise_os_error)
+    with pytest.raises(JudgeClientError):
+        await extractor.extract_frames_b64(str(clip_file))
+
+    timeout_proc = _FakeProcess(timeout_once=True)
+
+    async def return_timeout(*cmd: object, **kwargs: object) -> _FakeProcess:
+        del cmd, kwargs
+        return timeout_proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", return_timeout)
+    with pytest.raises(JudgeClientError):
+        await extractor.extract_frames_b64(str(clip_file))
+    assert timeout_proc.killed is True
+
+    async def return_nonzero(*cmd: object, **kwargs: object) -> _FakeProcess:
+        del cmd, kwargs
+        return _FakeProcess(returncode=1, stderr=b"corrupt stream")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", return_nonzero)
+    with pytest.raises(JudgeClientError):
+        await extractor.extract_frames_b64(str(clip_file))
+
+    async def return_empty(*cmd: object, **kwargs: object) -> _FakeProcess:
+        del cmd, kwargs
+        return _FakeProcess(returncode=0)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", return_empty)
+    with pytest.raises(JudgeClientError):
+        await extractor.extract_frames_b64(str(clip_file))

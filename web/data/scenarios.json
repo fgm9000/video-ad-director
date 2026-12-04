@@ -1,0 +1,421 @@
+{
+  "benchmark_summary": {
+    "total_completed": 36,
+    "total_planned": 40,
+    "total_judged": 36,
+    "ai_completed": 16,
+    "ai_judge_pass": 14,
+    "stock_completed": 20,
+    "stock_judge_pass": 7,
+    "human_review_status": "pending",
+    "full_ai_4_ads_usd": 2.16,
+    "hybrid_4_ads_usd": 1.50,
+    "savings_usd": 0.66,
+    "savings_pct": 30.56
+  },
+  "scenarios": [
+    {
+      "id": "flowledger_saas",
+      "brand": "FlowLedger",
+      "industry": {
+        "en": "B2B SaaS",
+        "pt": "SaaS B2B"
+      },
+      "brand_color": "#2563EB",
+      "offer": {
+        "en": "14-day guided workspace trial",
+        "pt": "Teste guiado de 14 dias"
+      },
+      "cta": {
+        "en": "Start 14-day trial",
+        "pt": "Iniciar teste grátis"
+      },
+      "hybrid_cost_usd": 0.36,
+      "full_ai_cost_usd": 0.54,
+      "scenes": [
+        {
+          "slot": "scenario_1_hook",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_1_hook.mp4",
+          "compressed_bytes": 187913,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Still tracking renewals in messy notes?",
+          "overlay_text_pt": "Ainda controla renovações em anotações soltas?",
+          "video_prompt": "Slow dolly-in on a tired founder rubbing eyes behind a blank matte-metal laptop back. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 3,
+            "reason": "The frames perfectly match the prompt with a tired founder at a clean laptop, offering excellent negative space for overlay text and flawless visual quality."
+          }
+        },
+        {
+          "slot": "scenario_1_s2",
+          "scene_number": 2,
+          "duration_seconds": 7,
+          "video_src": "assets/samples/scenario_1_s2.mp4",
+          "compressed_bytes": 480058,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.24,
+          "overlay_text": "Automated weekly client billing without manual tracking",
+          "overlay_text_pt": "Cobrança semanal automática sem planilhas manuais",
+          "video_prompt": "Smooth tracking shot of two teammates reviewing printed timelines at a wooden desk. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Mikael Blomkvist via Pexels",
+          "judge_verdict": {
+            "scene_match": false,
+            "safe_zone_clear": false,
+            "no_visual_defect": true,
+            "tie_break_score": 1,
+            "reason": "The footage depicts a group presentation with prominent computer screen text rather than two teammates reviewing printed timelines."
+          }
+        },
+        {
+          "slot": "scenario_1_s3",
+          "scene_number": 3,
+          "duration_seconds": 5,
+          "video_src": "assets/samples/scenario_1_s3.mp4",
+          "compressed_bytes": 316041,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.00,
+          "overlay_text": "Start your 14-day guided workspace trial",
+          "overlay_text_pt": "Comece seu teste guiado de 14 dias",
+          "video_prompt": "Slow push-in on a smiling founder closing a notebook and sipping coffee by daylight. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by RDNE Stock project via Pexels",
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 2,
+            "reason": "The subject sips coffee with clean negative space for overlays, matching the daylight setting."
+          }
+        }
+      ]
+    },
+    {
+      "id": "lumiskin_ecommerce",
+      "brand": "LumiSkin Botanicals",
+      "industry": {
+        "en": "E-commerce D2C",
+        "pt": "E-commerce D2C"
+      },
+      "brand_color": "#9A3412",
+      "offer": {
+        "en": "Starter serum 20% off + free shipping",
+        "pt": "Sérum inicial 20% off + frete grátis"
+      },
+      "cta": {
+        "en": "Claim starter bottle",
+        "pt": "Garantir frasco inicial"
+      },
+      "hybrid_cost_usd": 0.30,
+      "full_ai_cost_usd": 0.54,
+      "scenes": [
+        {
+          "slot": "scenario_2_hook",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_2_hook.mp4",
+          "compressed_bytes": 135684,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Dry skin back before noon again?",
+          "overlay_text_pt": "Pele ressecada antes do meio-dia?",
+          "video_prompt": "Smooth push-in on a woman touching dry cheeks beside a frosted glass serum bottle. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 3,
+            "reason": "The frames depict high-quality beauty footage perfectly matching the prompt with clean framing suitable for text overlays."
+          }
+        },
+        {
+          "slot": "scenario_2_s2",
+          "scene_number": 2,
+          "duration_seconds": 7,
+          "video_src": "assets/samples/scenario_2_s2.mp4",
+          "compressed_bytes": 149778,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.00,
+          "overlay_text": "Botanical ceramide drops lock hydration in for twelve hours",
+          "overlay_text_pt": "Gotas de ceramida botânica mantêm hidratação por 12h",
+          "video_prompt": "Macro gentle pan of clear serum droplets gliding onto a hand in morning light. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Ron Lach via Pexels",
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 2,
+            "reason": "Clean composition with ample negative space and clear serum application visuals matching the prompt."
+          }
+        },
+        {
+          "slot": "scenario_2_s3",
+          "scene_number": 3,
+          "duration_seconds": 5,
+          "video_src": "assets/samples/scenario_2_s3.mp4",
+          "compressed_bytes": 531425,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.18,
+          "overlay_text": "Claim your starter bottle with free shipping",
+          "overlay_text_pt": "Peça seu frasco inicial com frete grátis",
+          "video_prompt": "Smooth dolly-in on a smiling woman admiring hydrated skin in warm mirror light. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Shiny Diamond via Pexels",
+          "judge_verdict": {
+            "scene_match": false,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 1,
+            "reason": "The visuals show a woman peeling off a black sheet mask instead of admiring hydrated skin in mirror light."
+          }
+        }
+      ]
+    },
+    {
+      "id": "clearsmile_healthcare",
+      "brand": "CarePath Family Clinic",
+      "industry": {
+        "en": "Healthcare",
+        "pt": "Saúde"
+      },
+      "brand_color": "#0F766E",
+      "offer": {
+        "en": "Same-day family video evaluation",
+        "pt": "Avaliação familiar por vídeo no mesmo dia"
+      },
+      "cta": {
+        "en": "Book first visit",
+        "pt": "Agendar primeira consulta"
+      },
+      "hybrid_cost_usd": 0.54,
+      "full_ai_cost_usd": 0.54,
+      "guardrails": {
+        "forbidden_claims": [
+          "guaranteed cure",
+          "before and after"
+        ]
+      },
+      "scenes": [
+        {
+          "slot": "scenario_3_hook",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_3_hook.mp4",
+          "compressed_bytes": 244784,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Waiting weeks just to ask a doctor?",
+          "overlay_text_pt": "Semanas na fila só para tirar uma dúvida médica?",
+          "video_prompt": "Handheld tracking shot of a young father checking a clock with a mug at home. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 2,
+            "reason": "The visuals accurately capture the man checking the wall clock while holding a mug, leaving clean negative space for overlays."
+          }
+        },
+        {
+          "slot": "scenario_3_s2",
+          "scene_number": 2,
+          "duration_seconds": 7,
+          "video_src": "assets/samples/scenario_3_s2.mp4",
+          "compressed_bytes": 939324,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.24,
+          "overlay_text": "Same-day video consults with licensed family clinicians",
+          "overlay_text_pt": "Teleconsultas no mesmo dia com equipe médica credenciada",
+          "video_prompt": "Gentle pan on a friendly clinician in a white coat listening in a bright room. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Anna Tarazevich via Pexels",
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": false,
+            "no_visual_defect": true,
+            "tie_break_score": 2,
+            "reason": "The clinician matches the prompt well, but medical supplies clutter the lower foreground safe zone."
+          }
+        },
+        {
+          "slot": "scenario_3_s3",
+          "scene_number": 3,
+          "duration_seconds": 5,
+          "video_src": "assets/samples/scenario_3_s3.mp4",
+          "compressed_bytes": 340750,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.18,
+          "overlay_text": "Book your first family visit in minutes",
+          "overlay_text_pt": "Agende sua primeira consulta em minutos",
+          "video_prompt": "Smooth tracking shot of a parent and child laughing together in a sunlit kitchen. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Ron Lach via Pexels",
+          "judge_verdict": {
+            "scene_match": false,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 1,
+            "reason": "The subjects are solemnly focused on chopping apples rather than laughing together as requested."
+          }
+        }
+      ]
+    },
+    {
+      "id": "fluently_education",
+      "brand": "SpeakSprint Cohort",
+      "industry": {
+        "en": "Education",
+        "pt": "Educação"
+      },
+      "brand_color": "#4F46E5",
+      "offer": {
+        "en": "7-day live speaking sprint",
+        "pt": "Sprint de conversação de 7 dias"
+      },
+      "cta": {
+        "en": "Join 7-day cohort",
+        "pt": "Entrar na turma de 7 dias"
+      },
+      "hybrid_cost_usd": 0.30,
+      "full_ai_cost_usd": 0.54,
+      "hook_variants": [
+        {
+          "variant": "A",
+          "slot": "scenario_4_hook_a",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_4_hook_a.mp4",
+          "compressed_bytes": 210377,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Freeze up when native speakers talk?",
+          "overlay_text_pt": "Trava na hora de conversar com nativos?",
+          "video_prompt": "Slow push-in on a student in headphones at a cafe table, pausing with a pen. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 3,
+            "reason": "The frames depict a clean, high-quality shot of a student with headphones at a cafe table with ample negative space for text overlay."
+          }
+        },
+        {
+          "variant": "B",
+          "slot": "scenario_4_hook_b",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_4_hook_b.mp4",
+          "compressed_bytes": 213743,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Speak with calm clarity at work",
+          "overlay_text_pt": "Fale com clareza e calma nas reuniões",
+          "video_prompt": "Gentle orbit around a designer gesturing calmly into a desk mic in a warm studio. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 2,
+            "reason": "The frames show a clean, well-lit studio setup matching the prompt with ample space for overlay text."
+          }
+        },
+        {
+          "variant": "C",
+          "slot": "scenario_4_hook_c",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_4_hook_c.mp4",
+          "compressed_bytes": 223636,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Fifteen minutes a day builds fluency",
+          "overlay_text_pt": "Quinze minutos por dia destravam sua fala",
+          "video_prompt": "Smooth tilt up from an espresso cup and leather notebook to a smiling traveler. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": false,
+            "tie_break_score": 2,
+            "reason": "The tilt-up matches the concept, but frame two contains severe vertical motion smearing."
+          }
+        }
+      ],
+      "scenes": [
+        {
+          "slot": "scenario_4_hook_a",
+          "scene_number": 1,
+          "duration_seconds": 3,
+          "video_src": "assets/samples/scenario_4_hook_a.mp4",
+          "compressed_bytes": 210377,
+          "source": "openrouter_video",
+          "cost_usd": 0.12,
+          "overlay_text": "Freeze up when native speakers talk?",
+          "overlay_text_pt": "Trava na hora de conversar com nativos?",
+          "video_prompt": "Slow push-in on a student in headphones at a cafe table, pausing with a pen. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": null,
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 3,
+            "reason": "The frames depict a clean, high-quality shot of a student with headphones at a cafe table with ample negative space for text overlay."
+          }
+        },
+        {
+          "slot": "scenario_4_s2",
+          "scene_number": 2,
+          "duration_seconds": 7,
+          "video_src": "assets/samples/scenario_4_s2.mp4",
+          "compressed_bytes": 751921,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.00,
+          "overlay_text": "Daily live speaking drills matched to your career pace",
+          "overlay_text_pt": "Prática diária ao vivo focada na sua rotina profissional",
+          "video_prompt": "Gentle handheld pan on a study group conversing around notebooks at a table. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Laura Tancredi via Pexels",
+          "judge_verdict": {
+            "scene_match": true,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 2,
+            "reason": "The clip features a student conversing with a notebook in hand with clear vertical space above, though only a single person rather than the full group is framed."
+          }
+        },
+        {
+          "slot": "scenario_4_s3",
+          "scene_number": 3,
+          "duration_seconds": 5,
+          "video_src": "assets/samples/scenario_4_s3.mp4",
+          "compressed_bytes": 193057,
+          "source": "pexels_stock",
+          "cost_usd": 0.00,
+          "escalated_cost_usd": 0.18,
+          "overlay_text": "Join your seven-day speaking cohort today",
+          "overlay_text_pt": "Garanta sua vaga na turma desta semana",
+          "video_prompt": "Slow dolly-in on a smiling student in headphones nodding at a sunlit desk. Vertical framing with clean empty negative space above the subject and in the lower foreground, no on-screen text, no numbers, no logos.",
+          "attribution": "Stock video by Pavel Danilyuk via Pexels",
+          "judge_verdict": {
+            "scene_match": false,
+            "safe_zone_clear": true,
+            "no_visual_defect": true,
+            "tie_break_score": 1,
+            "reason": "The student appears stressed rather than smiling and nodding at the desk."
+          }
+        }
+      ]
+    }
+  ]
+}

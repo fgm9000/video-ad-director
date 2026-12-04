@@ -2,10 +2,14 @@
 
 import argparse
 import asyncio
+import base64
 import hashlib
 import html
 import json
+import shutil
+import ssl
 import sys
+import tempfile
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -14,49 +18,36 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from evals.video_benchmark_cases import BENCHMARK_SPECS, BenchmarkSpec, BenchmarkSplit
+from video_ad_director import stock_client, video_client, video_judge
 from video_ad_director.exceptions import JudgeClientError, StockMediaError, VideoClientError
 from video_ad_director.job_token import SignedSceneJob
 from video_ad_director.models import JudgeVerdict, SceneScript
 from video_ad_director.settings import Settings
-from video_ad_director.stock_client import FakeStockClient, PexelsStockClient, StockVideoClient
-from video_ad_director.video_client import (
-    OPENROUTER_VIDEO_ENDPOINT,
-    VIDEO_SCENE_COST_USD,
-    FakeVideoClient,
-    OpenRouterVideoClient,
-    VideoClient,
-)
-from video_ad_director.video_judge import (
-    ESTIMATED_JUDGE_COST_PER_CLIP_USD,
-    FakeJudgeClient,
-    MultimodalJudgeClient,
-    VideoJudgeClient,
-)
 
 RunMode = Literal["dry-run", "live"]
-ClientBundle = tuple[VideoClient, StockVideoClient, VideoJudgeClient | None]
+ClientBundle = tuple[
+    video_client.VideoClient, stock_client.StockVideoClient, video_judge.VideoJudgeClient | None
+]
 CRITERIA_KEYS: tuple[str, ...] = ("scene_match", "safe_zone_clear", "no_visual_defect")
 BLIND_TEMPLATE = (
     "<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Blind Review</title>"
     "<style>body{{font-family:sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;"
-    "background:#f8fafc;color:#0f172a}}.grid{{display:grid;grid-template-columns:repeat("
-    "auto-fill,minmax(300px,1fr));gap:1rem}}.card{{background:#fff;border:1px solid #cbd5e1;"
-    "border-radius:8px;padding:1rem}}video{{width:100%;max-height:360px;background:#000}}"
-    ".crit{{display:block;margin:.35rem 0}}button{{padding:.7rem 1.2rem;margin:1rem 0}}</style>"
-    "</head><body><h1>Blind Clip Review</h1><button id='dl' type='button'>Download "
-    "human_labels.json</button><div class='grid'>{cards}</div><script>const K=['scene_match',"
-    "'safe_zone_clear','no_visual_defect'];document.getElementById('dl').addEventListener('click',"
-    "()=>{{const out={{}};for(const c of document.querySelectorAll('.card')){{const id=c.dataset"
-    ".cid,r={{}};let ok=1;for(const k of K){{const el=c.querySelector(`input[name='${{id}}__${{k"
-    "}}']:checked`);if(!el){{ok=0;break;}}r[k]=el.value==='true';}}if(ok)out[id]=r;}}const b=new "
-    "Blob([JSON.stringify(out,null,2)],{{type:'application/json'}});const a=document."
-    "createElement('a');a.href=URL.createObjectURL(b);a.download='human_labels.json';a.click();"
-    "}});</script></body></html>"
+    "background:#f8fafc;color:#0f172a}}.grid{{display:grid;grid-template-columns:repeat(auto-fill,"
+    "minmax(300px,1fr));gap:1rem}}.card{{background:#fff;border:1px solid #cbd5e1;border-radius:"
+    "8px;padding:1rem}}video{{width:100%;max-height:360px;background:#000}}.crit{{display:block;"
+    "margin:.35rem 0}}button{{padding:.7rem 1.2rem;margin:1rem 0}}</style></head><body><h1>Blind "
+    "Clip Review</h1><button id='dl' type='button'>Download human_labels.json</button><div "
+    "class='grid'>{cards}</div><script>const K=['scene_match','safe_zone_clear',"
+    "'no_visual_defect'];document.getElementById('dl').addEventListener('click',()=>{{const "
+    "out={{}};for(const c of document.querySelectorAll('.card')){{const id=c.dataset.cid,r={{}};"
+    "let ok=1;for(const k of K){{const el=c.querySelector(`input[name='${{id}}__${{k}}']:checked`);"
+    "if(!el){{ok=0;break;}}r[k]=el.value==='true';}}if(ok)out[id]=r;}}const b=new Blob([JSON."
+    "stringify(out,null,2)],{{type:'application/json'}});const a=document.createElement('a');a."
+    "href=URL.createObjectURL(b);a.download='human_labels.json';a.click();}});</script></body></html>"
 )
 
 
@@ -87,8 +78,7 @@ LABELS_ADAPTER: TypeAdapter[dict[str, dict[str, bool]]] = TypeAdapter(dict[str, 
 
 def _has_saved_clip(clip_path: str) -> bool:
     """Return True when clip_path exists on disk with non-zero byte size."""
-    p = Path(clip_path)
-    return p.is_file() and p.stat().st_size > 0
+    return (p := Path(clip_path)).is_file() and p.stat().st_size > 0
 
 
 def _missing_live_vars(s: Settings, specs: list[BenchmarkSpec], run_judge: bool) -> list[str]:
@@ -100,38 +90,79 @@ def _missing_live_vars(s: Settings, specs: list[BenchmarkSpec], run_judge: bool)
     return missing
 
 
-def _build_clients(mode: RunMode, s: Settings, run_judge: bool) -> ClientBundle:
+class _LocalFileFrameExtractor:
+    """Extracts 1 fps JPEG frames from a local MP4 clip using ffmpeg."""
+
+    def __init__(self, *, timeout_seconds: float = 30.0) -> None:
+        self._timeout_seconds = timeout_seconds
+
+    async def extract_frames_b64(
+        self, media_url: str, *, fps: int = 1, max_frames: int = 8
+    ) -> list[str]:
+        """Run ffmpeg on a local MP4 file and return base64-encoded JPEG frames."""
+        clip_path = Path(media_url)
+        if fps < 1 or max_frames < 1 or not clip_path.is_file():
+            raise JudgeClientError("Local clip missing or invalid sampling parameters.")
+        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_pattern = Path(tmp_dir) / "frame_%03d.jpg"
+            await self._run_ffmpeg(ffmpeg_bin, clip_path, fps, max_frames, out_pattern)
+            frames = sorted(Path(tmp_dir).glob("frame_*.jpg"))[:max_frames]
+            if not frames:
+                raise JudgeClientError("ffmpeg produced zero sampled frames.")
+            return [base64.b64encode(p.read_bytes()).decode("ascii") for p in frames]
+
+    async def _run_ffmpeg(
+        self, ffmpeg_bin: str, clip_path: Path, fps: int, max_frames: int, out_pattern: Path
+    ) -> None:
+        """Spawn ffmpeg subprocess and raise JudgeClientError on failure or timeout."""
+        cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-i", str(clip_path)]
+        cmd.extend(["-vf", f"fps={fps}", "-frames:v", str(max_frames), str(out_pattern)])
+        pipe = asyncio.subprocess.PIPE
+        try:
+            proc = await asyncio.create_subprocess_exec(*cmd, stdout=pipe, stderr=pipe)
+        except OSError as exc:
+            raise JudgeClientError(f"Failed to start ffmpeg: {exc}") from exc
+        try:
+            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=self._timeout_seconds)
+        except TimeoutError as exc:
+            proc.kill()
+            await proc.communicate()
+            raise JudgeClientError("ffmpeg frame extraction timed out.") from exc
+        if proc.returncode != 0:
+            detail = stderr.decode("utf-8", errors="replace").strip()
+            raise JudgeClientError(f"ffmpeg exited with code {proc.returncode}: {detail}")
+
+
+def _build_clients(
+    mode: RunMode,
+    s: Settings,
+    run_judge: bool,
+    http_client: httpx.AsyncClient | None = None,
+) -> ClientBundle:
     """Instantiate dry-run fakes or live API clients according to mode."""
     if mode == "dry-run":
-        return FakeVideoClient(), FakeStockClient(), FakeJudgeClient() if run_judge else None
-    key = s.openrouter_api_key
-    judge = MultimodalJudgeClient(key, model=s.llm_judge_model) if run_judge else None
-    return (
-        OpenRouterVideoClient(key, model=s.video_model),
-        PexelsStockClient(s.pexels_api_key),
-        judge,
+        fj = video_judge.FakeJudgeClient() if run_judge else None
+        return video_client.FakeVideoClient(), stock_client.FakeStockClient(), fj
+    k, m, ext = s.openrouter_api_key, s.llm_judge_model, _LocalFileFrameExtractor()
+    lj = (
+        video_judge.MultimodalJudgeClient(k, model=m, frame_extractor=ext, http_client=http_client)
+        if run_judge
+        else None
     )
+    vc = video_client.OpenRouterVideoClient(k, model=s.video_model, http_client=http_client)
+    return vc, stock_client.PexelsStockClient(s.pexels_api_key), lj
 
 
 async def _maybe_judge(
-    spec: BenchmarkSpec, judge: VideoJudgeClient | None, url: str | None, mode: RunMode
+    spec: BenchmarkSpec, judge: video_judge.VideoJudgeClient | None, clip_file: Path, mode: RunMode
 ) -> JudgeVerdict | None:
-    """Run multimodal judge when enabled and a public or dry-run URL is available."""
+    """Run multimodal judge when enabled against dry-run URL or local MP4 path."""
     if judge is None:
         return None
-    target = (
-        url or f"https://example.invalid/clips/{spec.clip_id}.mp4" if mode == "dry-run" else url
-    )
-    if not target or (mode == "live" and target.startswith(f"{OPENROUTER_VIDEO_ENDPOINT}/")):
-        return None
-    scene = SceneScript(
-        scene_number=spec.scene_number,
-        duration_seconds=spec.duration_seconds,
-        overlay_text=spec.overlay_text,
-        video_prompt=spec.video_prompt,
-        stock_search_query=spec.stock_query,
-        stock_fallback_query=spec.stock_fallback_query,
-    )
+    fake = f"https://example.invalid/clips/{spec.clip_id}.mp4"
+    target = fake if mode == "dry-run" else str(clip_file)
+    scene = SceneScript.model_validate({**asdict(spec), "stock_search_query": spec.stock_query})
     try:
         return await judge.evaluate_clip(scene, target)
     except JudgeClientError:
@@ -147,7 +178,7 @@ def _make_entry(
 
 
 async def _poll_until_terminal(
-    client: VideoClient, job: SignedSceneJob, timeout: float, interval: float
+    client: video_client.VideoClient, job: SignedSceneJob, timeout: float, interval: float
 ) -> tuple[str | None, str | None]:
     """Poll an OpenRouter video job until COMPLETED, FAILED, or timeout."""
     deadline = time.monotonic() + max(0.1, timeout)
@@ -166,21 +197,19 @@ async def _process_ai_clip(
     spec: BenchmarkSpec, clip_file: Path, clients: ClientBundle, args: argparse.Namespace
 ) -> ManifestEntry:
     """Generate and download one AI hook clip or record failure details."""
-    video_client, _, judge_client = clients
+    vc, _, judge_client = clients
     try:
-        q = await video_client.submit_scene(1, spec.video_prompt)
+        q = await vc.submit_scene(1, spec.video_prompt)
         job = SignedSceneJob(1, q.status_url, q.response_url)
-        url, err = await _poll_until_terminal(
-            video_client, job, args.poll_timeout, args.poll_interval
-        )
+        url, err = await _poll_until_terminal(vc, job, args.poll_timeout, args.poll_interval)
         if err is not None:
             return _make_entry(spec, clip_file, "failed", error=err)
-        media_bytes, _ = await video_client.fetch_scene_media(job)
+        media_bytes, _ = await vc.fetch_scene_media(job)
     except VideoClientError as exc:
         return _make_entry(spec, clip_file, "failed", error=str(exc))
     raw = f"FAKE_MP4_{spec.clip_id}".encode() if args.mode == "dry-run" else media_bytes
     clip_file.write_bytes(raw)
-    verdict = await _maybe_judge(spec, judge_client, url, args.mode)
+    verdict = await _maybe_judge(spec, judge_client, clip_file, args.mode)
     return _make_entry(spec, clip_file, "completed", remote_url=url, judge_verdict=verdict)
 
 
@@ -202,24 +231,19 @@ async def _process_stock_clip(
     except (StockMediaError, httpx.HTTPError) as exc:
         return _make_entry(spec, clip_file, "failed", error=str(exc))
     clip_file.write_bytes(raw)
-    verdict = await _maybe_judge(spec, judge_client, cand.media_url, mode)
-    extra = {
-        "remote_url": cand.media_url,
-        "attribution": cand.attribution,
-        "judge_verdict": verdict,
-    }
-    return _make_entry(spec, clip_file, "completed", **extra)
+    verdict = await _maybe_judge(spec, judge_client, clip_file, mode)
+    kw: dict[str, object] = {"remote_url": cand.media_url, "attribution": cand.attribution}
+    return _make_entry(spec, clip_file, "completed", **kw, judge_verdict=verdict)
 
 
 def _write_blind_review_html(output_path: Path, manifest: dict[str, ManifestEntry]) -> None:
     """Write self-contained blind_review.html ordered deterministically by SHA-256."""
-    ready = [
-        e for e in manifest.values() if e.status == "completed" and _has_saved_clip(e.clip_path)
-    ]
+    vals = manifest.values()
+    ready = [e for e in vals if e.status == "completed" and _has_saved_clip(e.clip_path)]
     ordered = sorted(ready, key=lambda e: hashlib.sha256(e.clip_id.encode("utf-8")).hexdigest())
     cards = "\n".join(
         f'<article class="card" data-cid="{(cid := html.escape(e.clip_id))}">'
-        f"<h3>{cid} &middot; {html.escape(e.industry)} &middot; Scene {e.scene_number}</h3>"
+        f"<h3>Clip #{idx:02d} &middot; {html.escape(e.industry)}</h3>"
         f'<video controls loop muted playsinline src="clips/{cid}.mp4"></video>'
         f"<p><strong>Overlay:</strong> {html.escape(e.overlay_text)}</p>"
         f"<p><strong>Prompt:</strong> {html.escape(e.video_prompt)}</p><div>"
@@ -229,9 +253,39 @@ def _write_blind_review_html(output_path: Path, manifest: dict[str, ManifestEntr
             for k in CRITERIA_KEYS
         )
         + "</div></article>"
-        for e in ordered
+        for idx, e in enumerate(ordered, start=1)
     )
     output_path.write_text(BLIND_TEMPLATE.format(cards=cards), encoding="utf-8")
+
+
+async def _run_spec(
+    spec: BenchmarkSpec,
+    manifest: dict[str, ManifestEntry],
+    clients: ClientBundle,
+    args: argparse.Namespace,
+    sem: asyncio.Semaphore,
+    lock: asyncio.Lock,
+) -> None:
+    """Process one benchmark spec or backfill its judge verdict under semaphore/lock."""
+    if (ex := manifest.get(spec.clip_id)) is not None and _has_saved_clip(ex.clip_path):
+        if not (args.run_judge and ex.judge_verdict is None):
+            return
+        async with sem:
+            verdict = await _maybe_judge(spec, clients[2], Path(ex.clip_path), args.mode)
+        entry = ex.model_copy(update={"judge_verdict": verdict})
+    else:
+        clip_file = args.output_dir / "clips" / f"{spec.clip_id}.mp4"
+        async with sem:
+            entry = (
+                await _process_ai_clip(spec, clip_file, clients, args)
+                if spec.source == "openrouter_video"
+                else await _process_stock_clip(spec, clip_file, clients, args.mode)
+            )
+    async with lock:
+        manifest[spec.clip_id] = entry
+        data = {k: v.model_dump(mode="json") for k, v in manifest.items()}
+        rendered = json.dumps(data, indent=2, ensure_ascii=False)
+        (args.output_dir / "manifest.json").write_text(rendered, encoding="utf-8")
 
 
 async def run_generate(args: argparse.Namespace) -> int:
@@ -242,21 +296,19 @@ async def run_generate(args: argparse.Namespace) -> int:
     if args.mode == "live" and (missing := _missing_live_vars(settings, selected, args.run_judge)):
         print(f"Missing required variable(s): {', '.join(missing)}", file=sys.stderr)
         return 1
-    (clips_dir := args.output_dir / "clips").mkdir(parents=True, exist_ok=True)
+    (args.output_dir / "clips").mkdir(parents=True, exist_ok=True)
     m_path = args.output_dir / "manifest.json"
     manifest = MANIFEST_ADAPTER.validate_json(m_path.read_text("utf-8")) if m_path.is_file() else {}
-    clients = _build_clients(args.mode, settings, args.run_judge)
-    for spec in selected:
-        if (ex := manifest.get(spec.clip_id)) is not None and _has_saved_clip(ex.clip_path):
-            continue
-        clip_file = clips_dir / f"{spec.clip_id}.mp4"
-        manifest[spec.clip_id] = (
-            await _process_ai_clip(spec, clip_file, clients, args)
-            if spec.source == "openrouter_video"
-            else await _process_stock_clip(spec, clip_file, clients, args.mode)
-        )
-        data = {k: v.model_dump(mode="json") for k, v in manifest.items()}
-        m_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    sem, lock = asyncio.Semaphore(max(1, args.concurrency)), asyncio.Lock()
+    if args.mode == "live":
+        async with httpx.AsyncClient(verify=ssl.create_default_context(), timeout=60.0) as hc:
+            clients = _build_clients(args.mode, settings, args.run_judge, http_client=hc)
+            await asyncio.gather(
+                *(_run_spec(s, manifest, clients, args, sem, lock) for s in selected)
+            )
+    else:
+        clients = _build_clients(args.mode, settings, args.run_judge)
+        await asyncio.gather(*(_run_spec(s, manifest, clients, args, sem, lock) for s in selected))
     _write_blind_review_html(args.output_dir / "blind_review.html", manifest)
     return 0
 
@@ -278,9 +330,9 @@ def _score_split(
         if (v := entry.judge_verdict) is None:
             continue
         out["judge_evaluated_count"] += 1
-        out["scene_match_agree"] += int(label["scene_match"] == v.scene_match)
-        out["safe_zone_clear_agree"] += int(label["safe_zone_clear"] == v.safe_zone_clear)
-        out["no_visual_defect_agree"] += int(label["no_visual_defect"] == v.no_visual_defect)
+        vals = (v.scene_match, v.safe_zone_clear, v.no_visual_defect)
+        for k, val in zip(CRITERIA_KEYS, vals, strict=True):
+            out[f"{k}_agree"] += int(label[k] == val)
         out["overall_pass_agree"] += int(human_ok == v.is_passed)
     return out
 
@@ -288,22 +340,19 @@ def _score_split(
 def _compute_routing_cost(manifest: dict[str, ManifestEntry]) -> dict[str, float]:
     """Compute hybrid vs full-AI routing cost across scenario_1..scenario_4 Scenes 2 & 3."""
     by_slot = {entry.sample_slot: entry for entry in manifest.values() if entry.sample_slot}
-    full_ai, hybrid = round(4 * sum(VIDEO_SCENE_COST_USD.values()), 2), 4 * VIDEO_SCENE_COST_USD[1]
+    costs = video_client.VIDEO_SCENE_COST_USD
+    full_ai, hybrid = round(4 * sum(costs.values()), 2), 4 * costs[1]
     for idx in (1, 2, 3, 4):
         for scene_num in (2, 3):
             entry = by_slot.get(f"scenario_{idx}_s{scene_num}")
             if not (entry and entry.judge_verdict and entry.judge_verdict.is_passed):
-                hybrid += VIDEO_SCENE_COST_USD[scene_num]
-    hybrid_rounded = round(hybrid, 4)
-    savings_usd = round(full_ai - hybrid_rounded, 4)
-    savings_pct = round((savings_usd / full_ai) * 100.0, 2) if full_ai > 0 else 0.0
-    return {
-        "full_ai_total_usd": full_ai,
-        "hybrid_total_usd": hybrid_rounded,
-        "savings_usd": savings_usd,
-        "savings_pct": savings_pct,
-        "estimated_judge_cost_usd": round(8 * ESTIMATED_JUDGE_COST_PER_CLIP_USD, 4),
-    }
+                hybrid += costs[scene_num]
+    hyb, est_j = round(hybrid, 4), round(8 * video_judge.ESTIMATED_JUDGE_COST_PER_CLIP_USD, 4)
+    sav = round(full_ai - hyb, 4)
+    pct = round((sav / full_ai) * 100.0, 2) if full_ai > 0 else 0.0
+    keys = ("full_ai_total_usd", "hybrid_total_usd", "savings_usd", "savings_pct")
+    out = dict(zip(keys, (full_ai, hyb, sav, pct), strict=True))
+    return {**out, "estimated_judge_cost_usd": est_j}
 
 
 def run_score(args: argparse.Namespace) -> int:
@@ -312,9 +361,8 @@ def run_score(args: argparse.Namespace) -> int:
     manifest = MANIFEST_ADAPTER.validate_json(m_path.read_text("utf-8")) if m_path.is_file() else {}
     labels = LABELS_ADAPTER.validate_json(args.labels.read_text(encoding="utf-8"))
     splits = {"A": _score_split("A", manifest, labels), "B": _score_split("B", manifest, labels)}
-    rendered = json.dumps(
-        {"splits": splits, "routing_cost": _compute_routing_cost(manifest)}, indent=2
-    )
+    payload = {"splits": splits, "routing_cost": _compute_routing_cost(manifest)}
+    rendered = json.dumps(payload, indent=2)
     print(rendered)
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -332,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--limit-ai", type=int, default=20)
     gen.add_argument("--limit-stock", type=int, default=20)
     gen.add_argument("--run-judge", action="store_true")
+    gen.add_argument("--concurrency", type=int, default=4)
     gen.add_argument("--poll-timeout", type=float, default=180.0)
     gen.add_argument("--poll-interval", type=float, default=5.0)
     sc = sub.add_parser("score", help="Score human labels against judge verdicts.")
