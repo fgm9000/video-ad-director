@@ -17,7 +17,7 @@ from video_ad_director.stock_client import (
     StockClipCandidate,
     StockVideoClient,
 )
-from video_ad_director.video_client import FAL_SCENE_COST_USD
+from video_ad_director.video_client import VIDEO_SCENE_COST_USD
 from video_ad_director.video_judge import ESTIMATED_JUDGE_COST_PER_CLIP_USD, VideoJudgeClient
 
 BUDGET_EPSILON = 1e-9
@@ -155,10 +155,10 @@ def _apply_budget_escalations(
     )
     for plan in failed:
         scene_num = plan.decision.scene_number
-        ai_cost = FAL_SCENE_COST_USD[scene_num]
+        ai_cost = VIDEO_SCENE_COST_USD[scene_num]
         if remaining_budget + BUDGET_EPSILON >= ai_cost:
             update = {
-                "source": "fal_ai",
+                "source": "openrouter_video",
                 "media_url": None,
                 "low_adherence_warning": False,
                 "cost_usd": ai_cost,
@@ -190,20 +190,20 @@ async def plan_render_routing(
     scene1 = variation.scenes[0]
     scene1_decision = SceneRoutingDecision(
         scene_number=1,
-        source="fal_ai",
+        source="openrouter_video",
         media_url=None,
         score=3,
         criteria_passed=3,
         reason=_scene1_ai_reason(lang),
         low_adherence_warning=False,
-        cost_usd=FAL_SCENE_COST_USD[1],
+        cost_usd=VIDEO_SCENE_COST_USD[1],
     )
     plans_by_scene: dict[int, RoutedScenePlan] = {
         1: RoutedScenePlan(
             decision=scene1_decision, needs_ai_escalation=True, prompt=scene1.video_prompt
         )
     }
-    remaining_budget = round(max_video_budget_usd - FAL_SCENE_COST_USD[1], 6)
+    remaining_budget = round(max_video_budget_usd - VIDEO_SCENE_COST_USD[1], 6)
 
     stock_results = await asyncio.gather(
         *(

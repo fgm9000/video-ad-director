@@ -2,7 +2,7 @@
 
 > 🌐 **Language / Idioma:** **🇺🇸 English** | [🇧🇷 Leia em Português](README.pt-BR.md)
 
-Strategic 15-second vertical (`9:16`) video ad director anchored in structured marketing planning, combining hybrid deterministic/semantic guardrails, quality-driven Pexels-to-AI media routing (`fal.ai`), calibrated multimodal judging, and a static GitHub Pages playground.
+Strategic 15-second vertical (`9:16`) video ad director anchored in structured marketing planning, combining hybrid deterministic/semantic guardrails, quality-driven Pexels-to-AI media routing (`google/veo-3.1-lite` via OpenRouter), calibrated multimodal judging, and a static GitHub Pages playground.
 
 ## Documentation
 

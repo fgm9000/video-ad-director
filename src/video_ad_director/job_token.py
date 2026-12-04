@@ -1,4 +1,4 @@
-"""Stateless HMAC-SHA256 signed render job tokens with fal.ai URL allowlist validation."""
+"""Stateless HMAC-SHA256 signed render job tokens with OpenRouter video URL allowlist validation."""
 
 import base64
 import hashlib
@@ -14,14 +14,14 @@ from pydantic import ConfigDict, ValidationError
 
 from video_ad_director.exceptions import JobTokenError
 
-FAL_QUEUE_ALLOWED_PREFIX = "https://queue.fal.run/"
+OPENROUTER_VIDEO_ALLOWED_PREFIX = "https://openrouter.ai/api/v1/videos/"
 JOB_TOKEN_TTL_SECONDS = 1800
 _VALID_SCENE_NUMBERS: tuple[int, ...] = (1, 2, 3)
 
 
 @dataclass(frozen=True)
 class SignedSceneJob:
-    """Verified fal.ai queue endpoints bound to a single scene number."""
+    """Verified OpenRouter video queue endpoints bound to a single scene number."""
 
     scene_number: Literal[1, 2, 3]
     status_url: str
@@ -45,12 +45,17 @@ class _TokenPayload(PydanticBaseModel):
     exp: int
 
 
-def is_allowed_fal_queue_url(url: str) -> bool:
-    """Return True when url is a safe canonical fal.run queue endpoint."""
-    if not url.startswith(FAL_QUEUE_ALLOWED_PREFIX) or "@" in url:
+def is_allowed_video_queue_url(url: str) -> bool:
+    """Return True when url is a safe canonical OpenRouter video endpoint."""
+    if not url.startswith(OPENROUTER_VIDEO_ALLOWED_PREFIX) or "@" in url:
         return False
     parsed = urlparse(url)
-    return parsed.scheme == "https" and parsed.netloc == "queue.fal.run" and ".." not in parsed.path
+    return (
+        parsed.scheme == "https"
+        and parsed.netloc == "openrouter.ai"
+        and parsed.path.startswith("/api/v1/videos/")
+        and ".." not in parsed.path
+    )
 
 
 def _sign_b64_payload(payload_b64: str, secret: str) -> str:
@@ -60,13 +65,13 @@ def _sign_b64_payload(payload_b64: str, secret: str) -> str:
 
 
 def _validate_scene_job(scene: SignedSceneJob) -> None:
-    """Ensure scene number and queue URLs satisfy allowlist constraints."""
+    """Ensure scene number and OpenRouter video URLs satisfy allowlist constraints."""
     if scene.scene_number not in _VALID_SCENE_NUMBERS:
         raise JobTokenError(f"Unsupported scene_number in job token: {scene.scene_number}")
-    if not is_allowed_fal_queue_url(scene.status_url):
-        raise JobTokenError("Disallowed fal.ai status_url in job token")
-    if not is_allowed_fal_queue_url(scene.response_url):
-        raise JobTokenError("Disallowed fal.ai response_url in job token")
+    if not is_allowed_video_queue_url(scene.status_url):
+        raise JobTokenError("Disallowed OpenRouter status_url in job token")
+    if not is_allowed_video_queue_url(scene.response_url):
+        raise JobTokenError("Disallowed OpenRouter response_url in job token")
 
 
 def create_job_token(
@@ -103,7 +108,7 @@ def verify_job_token(
     *,
     now_epoch: int | None = None,
 ) -> list[SignedSceneJob]:
-    """Verify token signature, expiry, and fal.ai URL allowlist constraints."""
+    """Verify token signature, expiry, and OpenRouter video URL allowlist constraints."""
     if not secret.strip():
         raise JobTokenError("Job token signing secret must not be empty")
     parts = token.split(".")

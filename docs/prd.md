@@ -8,7 +8,7 @@
 | **Version** | `1.0 · 2026-12-04` |
 | **Status** | Approved |
 | **License** | PolyForm Noncommercial License 1.0.0 |
-| **Core Stack** | Python 3.12 · FastAPI · Pydantic v2 · `uv` · OpenRouter (`google/gemini-3.5-flash-lite` + `google/gemini-3.7-flash`) · `fal.ai` (`fal-ai/ltx-2.3/text-to-video/fast`) · Pexels Video Search API (`orientation=portrait`) · `ffmpeg` (`1 fps` frame sampling) · Google Cloud Run (`--timeout=120`) · GitHub Pages |
+| **Core Stack** | Python 3.12 · FastAPI · Pydantic v2 · `uv` · OpenRouter (`google/gemini-3.5-flash-lite` + `google/gemini-3.7-flash` + `google/veo-3.1-lite` at `720p`, `9:16`, `generate_audio: false`) · Pexels Video Search API (`orientation=portrait`) · `ffmpeg` (`1 fps` frame sampling) · Google Cloud Run (`--timeout=120`) · GitHub Pages |
 | **Language Policy** | Full Bilingual (`en` & `pt-BR`) across API inputs/outputs, Web UI, Scenarios, README, PRD, Architecture Docs, Deployment Runbook, and ADRs (source code, prompts, and Git commits in English) |
 
 ---
@@ -24,7 +24,7 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
 **Applied AI Thesis:**
 `video-ad-director` combines **hybrid deterministic/semantic guardrails** with **calibrated, quality-driven media routing**:
 - **Deterministic Authority + Bounded Semantics:** Pure Python owns exact structural invariants (Unicode `NFC` normalization, `15s` character budgets, `NFKD` `\b...\b` boundary checks, deterministic offer-aligned CTA enforcement, and post-injection invariants). LLMs (`google/gemini-3.5-flash-lite`) handle multi-angle creative synthesis and paraphrase flagging only when anchored by a verbatim `quoted_span` verified in Python.
-- **Empirical Video Benchmark + Quality-Driven Media Routing:** Scene 1 (`3s` Hook) is generated via `fal.ai` (`fal-ai/ltx-2.3/text-to-video/fast`), while Scenes 2 (`7s` Proof/Mechanism) and 3 (`5s` Offer/CTA) are routed first through Pexels (`orientation=portrait`) and evaluated at `1 fps` via `ffmpeg` by a multimodal judge (`google/gemini-3.7-flash`) using a 3-point binary rubric (`scene_match`, `safe_zone_clear`, `no_visual_defect`). Escalation to `fal.ai` occurs only when Pexels clips fail `3/3` quality gates or availability within `max_video_budget_usd`.
+- **Empirical Video Benchmark + Quality-Driven Media Routing:** Scene 1 (`3s` Hook) is generated via OpenRouter (`google/veo-3.1-lite`, `720p`, `9:16`, `generate_audio: false`, API `duration: 4`, `$0.12` at `$0.03/s`), while Scenes 2 (`7s` Proof/Mechanism) and 3 (`5s` Offer/CTA) are routed first through Pexels (`orientation=portrait`) and evaluated at `1 fps` via `ffmpeg` by a multimodal judge (`google/gemini-3.7-flash`) using a 3-point binary rubric (`scene_match`, `safe_zone_clear`, `no_visual_defect`). Escalation to `google/veo-3.1-lite` occurs only when Pexels clips fail `3/3` quality gates or availability within `max_video_budget_usd` (`$0.12` minimum, `$0.54` default/max—yielding `$0.12` + `~$0.012` judge for a best-case hybrid ad vs. `$0.54` full AI).
 - **Empirical Measurement Only:** All text guardrail containment, false-block rates, blind video judge agreement, and media-routing cost savings are measured and reported strictly in **raw counts** over split `dev`/held-out `test` sets and a 40-clip human-blind benchmark—never via unmeasured assertions (such as unverified percentage claims like *"70% savings"* or *"100% violations blocked"*).
 
 ---
@@ -34,7 +34,7 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
 | Persona | Access Mode | Core Journey & Value |
 | --- | --- | --- |
 | **First-Phase Recruiter / Technical Reviewer** | Public GitHub Pages (`web/`) & `POST /v1/video-ads/route-preview` (`$0.00` GPU spend) | Opens the static showcase, reviews the 3-step onboarding banner, toggles `EN \| PT`, plays 4 synthetic industry scenarios (`FlowLedger`, `AeroRoast`, `ClearSmile`, `LaunchPad`) backed by 14 compressed `< 1 MB` clips, tests Scenario 4's public Hook Test toggle (switching between 2 pre-generated alternative hooks), inspects per-scene routing telemetry (`source`, `score`, `reason`, `cost_usd`), and copies production JSON in under 30 seconds at `$0.00` GPU cost. |
-| **Technical Interview Presenter** | Presenter Mode (`X-Demo-Key` stored in `sessionStorage` only) | Enters `LIVE_RENDER_TOKEN` and optional `max_video_budget_usd` (default `$0.80`) in the Presenter Mode drawer to invoke `POST /v1/video-ads/render` and `POST /v1/video-ads/hook-test` live, polling stateless `GET /v1/video-ads/jobs/{job_token}` to demonstrate real `fal.ai` generation and budget-capped Pexels-to-AI escalation. |
+| **Technical Interview Presenter** | Presenter Mode (`X-Demo-Key` stored in `sessionStorage` only) | Enters `LIVE_RENDER_TOKEN` and optional `max_video_budget_usd` (default `$0.54`, min `$0.12`) in the Presenter Mode drawer to invoke `POST /v1/video-ads/render` and `POST /v1/video-ads/hook-test` live, polling stateless `GET /v1/video-ads/jobs/{job_token}` and streaming via `/scenes/{scene_number}/media` to demonstrate real OpenRouter `google/veo-3.1-lite` generation and budget-capped Pexels-to-AI escalation. |
 | **API / Martech Engineer** | REST API (`POST /v1/video-ads/*`, `GET /v1/quota`) | Integrates strongly typed `StrategicPlanInput` validation, parallel 4-angle generation with isolated per-angle fallback, auditable G1/G2/G3 `GuardrailFinding`s, and quality-gated media routing into downstream ad operations workflows. |
 
 ---
@@ -85,21 +85,21 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
 - **FR-011 — Public Route Preview (`POST /v1/video-ads/route-preview`):**
   Accessible without `X-Demo-Key` (`$0.00` GPU spend). Routes Scenes 2 and 3 through Pexels + the multimodal judge, returning `SceneRoutingDecision` telemetry (`source`, `media_url`, `score`, `criteria_passed`, `reason`, `cost_usd`, and Pexels creator attribution). If candidates exist but none score `3/3`, returns the highest-scoring Pexels clip with `low_adherence_warning=true` and the judge's rejection reason. If Pexels fails (HTTP error/timeout) or returns 0 videos after fallback for a caller without `X-Demo-Key`, the endpoint MUST return HTTP `502` or `503`.
 - **FR-012 — Presenter Authentication (`X-Demo-Key`):**
-  `POST /v1/video-ads/render` and `POST /v1/video-ads/hook-test` MUST validate the `X-Demo-Key` header against `LIVE_RENDER_TOKEN` using constant-time `hmac.compare_digest`, returning `401`/`403` on missing or invalid tokens without invoking `fal.ai`. BYOK is excluded.
+  `POST /v1/video-ads/render` and `POST /v1/video-ads/hook-test` MUST validate the `X-Demo-Key` header against `LIVE_RENDER_TOKEN` using constant-time `hmac.compare_digest`, returning `401`/`403` on missing or invalid tokens without invoking OpenRouter Video generation. BYOK is excluded.
 - **FR-013 — Budget-Aware Media Routing (`media_router.py` on `/render`):**
-  - **Scene 1 (`3s` displayed):** Always submitted to `fal.ai` (`fal-ai/ltx-2.3/text-to-video/fast`, `duration: 6`, `$0.24`).
-  - **Scene 2 (`7s` displayed / `duration: 8` if AI, `$0.32`) & Scene 3 (`5s` displayed / `duration: 6` if AI, `$0.24`):** Escalate to `fal.ai` only when Pexels fails the `3/3` quality cutoff or returns 0 results, subject to `max_video_budget_usd` (default `$0.80`). When both Scenes 2 and 3 fail Pexels checks and `max_video_budget_usd` permits only 1 extra AI escalation (e.g., `$0.56`), the router escalates the scene with the lower judge score to `fal.ai` and retains the best available Pexels clip with `low_adherence_warning=true` on the other (escalating both when `max_video_budget_usd >= $0.80`).
+  - **Scene 1 (`3s` displayed):** Always submitted to OpenRouter (`google/veo-3.1-lite`, `720p`, `9:16`, `generate_audio: false`, API `duration: 4`, `$0.12` at `$0.03/s`).
+  - **Scene 2 (`7s` displayed / API `duration: 8` if AI, `$0.24`) & Scene 3 (`5s` displayed / API `duration: 6` if AI, `$0.18`):** Escalate to `google/veo-3.1-lite` only when Pexels fails the `3/3` quality cutoff or returns 0 results, subject to `max_video_budget_usd` (default/max `$0.54`, `MIN_VIDEO_BUDGET_USD = $0.12`). When both Scenes 2 and 3 fail Pexels checks and `max_video_budget_usd` permits only 1 extra AI escalation (e.g., `$0.36`), the router escalates the scene with the lower judge score to OpenRouter Video and retains the best available Pexels clip with `low_adherence_warning=true` on the other (escalating both when `max_video_budget_usd >= $0.54`).
 - **FR-014 — Live Hook Test (`POST /v1/video-ads/hook-test`):**
-  Authenticated via `X-Demo-Key`, submits only Scene 1 (`duration: 6`, `$0.24`) to `fal.ai` with an updated Scene 1 `video_prompt` while leaving Scenes 2 and 3 untouched.
-- **FR-015 — Stateless Queue Polling & SSRF Guard (`job_token.py`):**
-  `FalVideoClient` (and `FakeVideoClient`) integrates with the `fal.ai` Queue API by embedding the literal `status_url` and `response_url` values, scene indices, and `exp` timestamp (`30-min` TTL) inside an HMAC-SHA256 signed `job_token`. `GET /v1/video-ads/jobs/{job_token}` MUST verify signature integrity, expiration, and a strict `https://queue.fal.run/` prefix allowlist (`400`/`403` on violations) prior to any outbound request.
+  Authenticated via `X-Demo-Key`, submits only Scene 1 (API `duration: 4`, `$0.12`) to OpenRouter (`google/veo-3.1-lite`, `720p`, `9:16`, `generate_audio: false`) with an updated Scene 1 `video_prompt` while leaving Scenes 2 and 3 untouched.
+- **FR-015 — Stateless Video Polling, SSRF Guard & Media Proxy (`job_token.py`):**
+  `OpenRouterVideoClient` (and `FakeVideoClient`) integrates with `POST https://openrouter.ai/api/v1/videos` by embedding the literal `status_url` and `response_url` values, scene indices, and `exp` timestamp (`30-min` TTL) inside an HMAC-SHA256 signed `job_token`. `GET /v1/video-ads/jobs/{job_token}` MUST verify signature integrity, expiration, and a strict `https://openrouter.ai/api/v1/videos/` prefix allowlist (`400`/`403` on violations) prior to any outbound request. Because OpenRouter `/api/v1/videos/{id}/content` requires Bearer auth, completed AI scenes expose a stateless proxy route `GET /v1/video-ads/jobs/{job_token}/scenes/{scene_number}/media` validated by the signed `job_token` so `OPENROUTER_API_KEY` never leaves the backend.
 
 ### 3.4 Operational Endpoints, Rate Limits & Financial Hard Caps (`FR-016`)
 
 - **FR-016 — Operational Endpoints, Partial Limits & Telemetry:**
   - Exposes `GET /` (redirect to `/docs`), `GET /health`, `GET /healthz`, and `GET /v1/quota`.
-  - `GET /v1/quota` reports `presenter_auth_required=true`, active OpenRouter/`fal.ai` model identifiers, and partial in-memory per-IP/daily counters derived from the **last** IP in `X-Forwarded-For` (appended by the Google Front End).
-  - Because Cloud Run scales to zero (`min-instances=0`), in-memory counters reset on cold starts and are explicitly documented as partial per-instance protection; real financial hard caps are enforced via a prepaid `fal.ai` balance without auto-recharge and an OpenRouter API key credit cap.
+  - `GET /v1/quota` reports `presenter_auth_required=true`, active OpenRouter model identifiers (`google/gemini-3.5-flash-lite`, `google/gemini-3.7-flash`, `google/veo-3.1-lite`), and partial in-memory per-IP/daily counters derived from the **last** IP in `X-Forwarded-For` (appended by the Google Front End).
+  - Because Cloud Run scales to zero (`min-instances=0`), in-memory counters reset on cold starts and are explicitly documented as partial per-instance protection; real financial hard caps are enforced via one unified prepaid balance and API key credit cap on OpenRouter (`OPENROUTER_API_KEY`), with no separate video-provider account or secret required.
   - Logs MUST be single-line structured JSON containing zero PII, API keys, or raw client IPs.
 
 ### 3.5 Static Web Playground (`FR-017` – `FR-018`)
@@ -124,7 +124,7 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
   - Post-injection invariance of `entry_offer` and `forbidden_claims`.
   CI `eval-fake` (`--no-cache --no-write`) is strictly labeled as an integration/contract check; `eval-live.yml` runs manually against `google/gemini-3.5-flash-lite` and `google/gemini-3.7-flash` and publishes real-model counts in `README*.md`.
 - **FR-020 — 40-Clip Blind `Yes/No` Video Benchmark:**
-  Covers 20 `fal.ai` hooks (`~$4.80`) and ~20 Pexels clips (50/50 split) evaluated blindly (`Yes`/`No` on `scene_match`, `safe_zone_clear`, `no_visual_defect`) by Fabio before viewing model outputs. Calibrated on Half A (`1 fps` sampling), validated on untouched Half B with raw agreement counts (e.g., `N of 20`), and paired with empirical routing savings measured on a fixed briefing set—published transparently in `README.md` and `README.pt-BR.md`.
+  Covers 20 `google/veo-3.1-lite` hooks (`~$2.40` at `20 × $0.12`) and ~20 Pexels clips (50/50 split) evaluated blindly (`Yes`/`No` on `scene_match`, `safe_zone_clear`, `no_visual_defect`) by Fabio before viewing model outputs. Calibrated on Half A (`1 fps` sampling), validated on untouched Half B with raw agreement counts (e.g., `N of 20`), and paired with empirical routing savings measured on a fixed briefing set—published transparently in `README.md` and `README.pt-BR.md`.
 - **FR-021 — Automated Quality Ratchet (`scripts/quality_check.py`):**
   Enforces `100.0%` test coverage, `0` `mypy --strict` errors, `0` `ruff` issues, `0` skipped tests, and `0` suppression comments (`# noqa`, `# type: ignore`, `# pragma: no cover`, `@ts-ignore`).
 - **FR-022 — DevSecOps CI/CD Workflows:**
@@ -143,7 +143,7 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
 | `AngleVariation` | Single creative angle (`dor`, `desejo`, `logica`, `prova_social`) with 3 `SceneScript`s, `cta_text`, `degraded`, and `guardrail_interventions`. |
 | `GuardrailFinding` | Diagnostic record (`rule_id` `G1\|G2\|G3`, `severity`, `angle`, `field`, `quoted_span`, `message`, `needs_human_review`). |
 | `SceneRoutingDecision` | Per-scene routing telemetry (`scene_number`, `source`, `media_url`, `score`, `criteria_passed`, `reason`, `low_adherence_warning`, `cost_usd`, `attribution`). |
-| `RenderJobToken` | Stateless HMAC-SHA256 token encoding literal `fal.ai` `status_url`, `response_url`, scene indices, and `exp` timestamp (`30-min` TTL). |
+| `RenderJobToken` | Stateless HMAC-SHA256 token encoding literal OpenRouter Video `status_url`, `response_url`, scene indices, and `exp` timestamp (`30-min` TTL). |
 
 ---
 
@@ -153,9 +153,9 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
 | --- | --- | --- |
 | **Code & Test Rigor** | `100.0%` coverage, `0` mypy `--strict` errors, `0` ruff problems, `0` skipped tests, `0` suppressions (`# noqa`, `# type: ignore`, `# pragma: no cover`, `@ts-ignore`) | `uv run python scripts/quality_check.py` in pre-commit and `ci.yml` (`ratchet`). |
 | **Static & Supply-Chain Security** | Zero vulnerable dependencies, zero leaked secrets, zero SAST/taint findings | `pip-audit`, `semgrep`, `gitleaks` in `ci.yml`, plus GitHub `codeql.yml` semantic analysis. |
-| **Runtime & SSRF Defense** | Constant-time presenter auth, stateless tamper-proof polling, safe IP extraction, strict CSP | `hmac.compare_digest` on `X-Demo-Key`; HMAC-SHA256 `job_token` with `30-min` TTL and strict `https://queue.fal.run/` prefix allowlist; last-hop `X-Forwarded-For` parsing; zero-CDN strict CSP on `web/`. |
-| **Cloud Run & Media Pipeline** | Reliable `1 fps` `ffmpeg` extraction + parallel multimodal judge + queue dispatch | `python:3.12-slim` image with `ffmpeg`; Cloud Run deployed via keyless OIDC/WIF with `--timeout=120` and `min-instances=0`. |
-| **FinOps Hard Caps** | `$0.00` GPU spend for public users; bounded presenter spend | Public Showcase (`web/` + `/route-preview`) uses zero GPU; `/render` honors `max_video_budget_usd` (`$0.80` default); real provider caps enforced via prepaid `fal.ai` without auto-recharge and OpenRouter credit limits. |
+| **Runtime & SSRF Defense** | Constant-time presenter auth, stateless tamper-proof polling & authenticated media proxy, safe IP extraction, strict CSP | `hmac.compare_digest` on `X-Demo-Key`; HMAC-SHA256 `job_token` with `30-min` TTL, strict `https://openrouter.ai/api/v1/videos/` prefix allowlist, and `/scenes/{scene_number}/media` proxy keeping `OPENROUTER_API_KEY` server-side; last-hop `X-Forwarded-For` parsing; zero-CDN strict CSP on `web/`. |
+| **Cloud Run & Media Pipeline** | Reliable `1 fps` `ffmpeg` extraction + parallel multimodal judge + video job dispatch | `python:3.12-slim` image with `ffmpeg`; Cloud Run deployed via keyless OIDC/WIF with `--timeout=120` and `min-instances=0`. |
+| **FinOps Hard Caps** | `$0.00` GPU spend for public users; bounded presenter spend | Public Showcase (`web/` + `/route-preview`) uses zero GPU; `/render` honors `max_video_budget_usd` (`$0.54` default, `$0.12` minimum); real caps enforced via one unified OpenRouter prepaid balance and API key credit cap (`OPENROUTER_API_KEY`). |
 | **Legacy Isolation** | Zero contamination from private codebase | Strict read-only boundary on `C:\Users\fabio\development\trafego-pago-ai`; 100% synthetic scenarios and clean-room prompts/code. |
 
 ---
@@ -164,5 +164,5 @@ Performance marketing teams producing 15-second vertical (`9:16`) video ads face
 
 - **Standalone `full_ai` render mode:** Superseded by `media_router.py` quality-gated escalation.
 - **External renderer export:** Exporting timeline specs or render props for external video engines (e.g., Remotion) is excluded from v1.
-- **BYOK (Bring Your Own Key):** Visitor-supplied OpenRouter, Pexels, or `fal.ai` API keys are not supported.
+- **BYOK (Bring Your Own Key):** Visitor-supplied OpenRouter or Pexels API keys are not supported.
 - **Voiceover / TTS narration generation:** v1 focuses on visual `9:16` direction, overlay copy pacing, and CTA alignment without synthesized audio narration.

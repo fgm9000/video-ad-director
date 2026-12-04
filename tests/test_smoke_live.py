@@ -12,7 +12,12 @@ from video_ad_director.llm import FakeModelClient, OpenRouterClient
 from video_ad_director.models import SceneJobStatus
 from video_ad_director.settings import Settings
 from video_ad_director.stock_client import FakeStockClient, PexelsStockClient
-from video_ad_director.video_client import FAL_SCENE_COST_USD, QueuedVideoJob
+from video_ad_director.video_client import (
+    DEFAULT_VIDEO_MODEL,
+    VIDEO_SCENE_COST_USD,
+    OpenRouterVideoClient,
+    QueuedVideoJob,
+)
 from video_ad_director.video_judge import FakeJudgeClient, MultimodalJudgeClient
 
 
@@ -25,14 +30,17 @@ class _SequenceVideoClient:
 
     async def submit_scene(self, scene_number: Literal[1, 2, 3], prompt: str) -> QueuedVideoJob:
         _ = prompt
-        base = f"https://queue.fal.run/fal-ai/ltx-2.3/requests/seq-{scene_number}"
-        return QueuedVideoJob(scene_number, f"seq-{scene_number}", f"{base}/status", base)
+        base = f"https://openrouter.ai/api/v1/videos/seq-{scene_number}"
+        return QueuedVideoJob(scene_number, f"seq-{scene_number}", base, f"{base}/content?index=0")
 
     async def poll_scene(self, job: SignedSceneJob) -> SceneJobStatus:
         _ = job
         idx = min(self.poll_calls, len(self._statuses) - 1)
         self.poll_calls += 1
         return self._statuses[idx]
+
+    async def fetch_scene_media(self, job: SignedSceneJob) -> tuple[bytes, str]:
+        return f"FAKE_SEQ_MP4_{job.scene_number}".encode("ascii"), "video/mp4"
 
 
 def _as_dict(value: object) -> dict[str, object]:
@@ -52,7 +60,12 @@ def test_dry_run_stdout_report(capsys: pytest.CaptureFixture[str]) -> None:
     assert report["mode"] == "dry-run"
 
     stages = _as_dict(report["stages"])
-    assert set(stages.keys()) == {"text_angle", "pexels_search", "video_judge", "fal_video"}
+    assert set(stages.keys()) == {
+        "text_angle",
+        "pexels_search",
+        "video_judge",
+        "video_generation",
+    }
 
     text_angle = _as_dict(stages["text_angle"])
     assert text_angle["angle"] == "dor"
@@ -67,11 +80,14 @@ def test_dry_run_stdout_report(capsys: pytest.CaptureFixture[str]) -> None:
     assert video_judge["passed"] is True
     assert video_judge["tie_break_score"] == 3
 
-    fal_video = _as_dict(stages["fal_video"])
-    assert fal_video["status"] == "COMPLETED"
-    assert fal_video["polls"] == 1
-    assert fal_video["estimated_cost_usd"] == FAL_SCENE_COST_USD[1]
-    assert fal_video["error"] is None
+    video_generation = _as_dict(stages["video_generation"])
+    assert video_generation["status"] == "COMPLETED"
+    assert video_generation["polls"] == 1
+    assert video_generation["estimated_cost_usd"] == VIDEO_SCENE_COST_USD[1]
+    assert video_generation["model"] == DEFAULT_VIDEO_MODEL
+    assert video_generation["media_bytes"] == len(b"FAKE_MP4_SCENE_1")
+    assert video_generation["content_type"] == "video/mp4"
+    assert video_generation["error"] is None
 
 
 def test_dry_run_writes_output_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -118,7 +134,7 @@ async def test_run_smoke_multi_poll_transitions_to_completed() -> None:
         judge_client=FakeJudgeClient(),
         video_client=video_client,
     )
-    settings = Settings(openrouter_api_key="", pexels_api_key="", fal_key="")
+    settings = Settings(openrouter_api_key="", pexels_api_key="")
     report = await smoke_live.run_smoke(
         mode="dry-run",
         settings=settings,
@@ -126,10 +142,14 @@ async def test_run_smoke_multi_poll_transitions_to_completed() -> None:
         poll_timeout=2.0,
         poll_interval=0.001,
     )
-    fal_video = _as_dict(_as_dict(report["stages"])["fal_video"])
-    assert fal_video["polls"] == 3
-    assert fal_video["status"] == "COMPLETED"
-    assert fal_video["media_url"] == "https://cdn.example.com/scene-1-done.mp4"
+    video_gen = _as_dict(_as_dict(report["stages"])["video_generation"])
+    assert video_gen["polls"] == 3
+    assert video_gen["status"] == "COMPLETED"
+    assert video_gen["media_url"] == "https://cdn.example.com/scene-1-done.mp4"
+    assert video_gen["media_bytes"] == len(b"FAKE_SEQ_MP4_1")
+    assert video_gen["content_type"] == "video/mp4"
+    assert video_gen["estimated_cost_usd"] == VIDEO_SCENE_COST_USD[1]
+    assert video_gen["model"] == DEFAULT_VIDEO_MODEL
 
 
 async def test_run_smoke_poll_timeout_returns_last_non_terminal_status() -> None:
@@ -141,7 +161,7 @@ async def test_run_smoke_poll_timeout_returns_last_non_terminal_status() -> None
         judge_client=FakeJudgeClient(),
         video_client=video_client,
     )
-    settings = Settings(openrouter_api_key="", pexels_api_key="", fal_key="")
+    settings = Settings(openrouter_api_key="", pexels_api_key="")
     report = await smoke_live.run_smoke(
         mode="dry-run",
         settings=settings,
@@ -149,9 +169,11 @@ async def test_run_smoke_poll_timeout_returns_last_non_terminal_status() -> None
         poll_timeout=0.02,
         poll_interval=0.005,
     )
-    fal_video = _as_dict(_as_dict(report["stages"])["fal_video"])
-    assert fal_video["status"] == "IN_PROGRESS"
-    assert int(str(fal_video["polls"])) >= 2
+    video_gen = _as_dict(_as_dict(report["stages"])["video_generation"])
+    assert video_gen["status"] == "IN_PROGRESS"
+    assert int(str(video_gen["polls"])) >= 2
+    assert video_gen["media_bytes"] == 0
+    assert video_gen["content_type"] is None
 
 
 def test_live_mode_fails_fast_when_keys_missing(
@@ -161,7 +183,7 @@ def test_live_mode_fails_fast_when_keys_missing(
     monkeypatch.setattr(
         smoke_live,
         "Settings",
-        lambda: Settings(openrouter_api_key="", pexels_api_key="", fal_key=""),
+        lambda: Settings(openrouter_api_key="", pexels_api_key=""),
     )
     exit_code = smoke_live.main(["--mode", "live"])
     assert exit_code == 1
@@ -170,7 +192,7 @@ def test_live_mode_fails_fast_when_keys_missing(
     assert captured.out == ""
     assert "OPENROUTER_API_KEY" in captured.err
     assert "PEXELS_API_KEY" in captured.err
-    assert "FAL_KEY" in captured.err
+    assert "FAL_KEY" not in captured.err
 
 
 def test_build_clients_live_instantiates_http_clients_without_network() -> None:
@@ -178,10 +200,10 @@ def test_build_clients_live_instantiates_http_clients_without_network() -> None:
     settings = Settings(
         openrouter_api_key="or-synthetic-key",
         pexels_api_key="px-synthetic-key",
-        fal_key="fal-synthetic-key",
     )
     assert smoke_live._find_missing_live_keys(settings) == []
     clients = smoke_live._build_clients("live", settings)
     assert isinstance(clients.model_client, OpenRouterClient)
     assert isinstance(clients.stock_client, PexelsStockClient)
     assert isinstance(clients.judge_client, MultimodalJudgeClient)
+    assert isinstance(clients.video_client, OpenRouterVideoClient)

@@ -38,7 +38,11 @@ from video_ad_director.prompt import SAFE_ZONE_DECLARATION
 from video_ad_director.service import VideoAdService
 from video_ad_director.settings import DEFAULT_ALLOWED_ORIGINS, Settings, get_settings
 from video_ad_director.stock_client import FakeStockClient, PexelsStockClient
-from video_ad_director.video_client import DEFAULT_FAL_VIDEO_MODEL, FakeVideoClient, FalVideoClient
+from video_ad_director.video_client import (
+    DEFAULT_VIDEO_MODEL,
+    FakeVideoClient,
+    OpenRouterVideoClient,
+)
 from video_ad_director.video_judge import (
     DEFAULT_JUDGE_MODEL,
     FakeJudgeClient,
@@ -97,7 +101,6 @@ def _build_test_settings(
     daily_render_cap: int = 10,
     fake_model: bool = True,
     openrouter_api_key: str = "",
-    fal_key: str = "",
     pexels_api_key: str = "",
     live_render_token: str = TEST_DEMO_KEY,
     job_token_secret: str = TEST_HMAC_VALUE,
@@ -106,7 +109,6 @@ def _build_test_settings(
     return Settings.model_validate(
         {
             "openrouter_api_key": openrouter_api_key,
-            "fal_key": fal_key,
             "pexels_api_key": pexels_api_key,
             "live_render_token": live_render_token,
             "job_token_secret": job_token_secret,
@@ -141,13 +143,12 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     monkeypatch.chdir(tmp_path)
     env_keys = (
         "OPENROUTER_API_KEY",
-        "FAL_KEY",
         "PEXELS_API_KEY",
         "LIVE_RENDER_TOKEN",
         "JOB_TOKEN_SECRET",
         "LLM_TEXT_MODEL",
         "LLM_JUDGE_MODEL",
-        "FAL_VIDEO_MODEL",
+        "VIDEO_MODEL",
         "DEFAULT_MAX_VIDEO_BUDGET_USD",
         "ALLOWED_ORIGINS",
         "RATE_LIMIT_PER_MINUTE",
@@ -160,13 +161,12 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
 
     settings = Settings()
     assert settings.openrouter_api_key == ""
-    assert settings.fal_key == ""
     assert settings.pexels_api_key == ""
     assert settings.live_render_token == ""
     assert settings.job_token_secret == ""
     assert settings.llm_text_model == DEFAULT_TEXT_MODEL
     assert settings.llm_judge_model == DEFAULT_JUDGE_MODEL
-    assert settings.fal_video_model == DEFAULT_FAL_VIDEO_MODEL
+    assert settings.video_model == DEFAULT_VIDEO_MODEL
     assert settings.default_max_video_budget_usd == DEFAULT_MAX_VIDEO_BUDGET_USD
     assert settings.allowed_origins == list(DEFAULT_ALLOWED_ORIGINS)
     assert settings.rate_limit_per_minute == 10
@@ -316,12 +316,11 @@ def test_build_default_service_fake_and_live() -> None:
     live_settings = _build_test_settings(
         fake_model=False,
         openrouter_api_key="or-live-value",
-        fal_key="fal-live-value",
         pexels_api_key="pexels-live-value",
     )
     live_service = _build_default_service(live_settings)
     assert isinstance(live_service._model_client, OpenRouterClient)
-    assert isinstance(live_service._video_client, FalVideoClient)
+    assert isinstance(live_service._video_client, OpenRouterVideoClient)
     assert isinstance(live_service._stock_client, PexelsStockClient)
     assert isinstance(live_service._judge_client, MultimodalJudgeClient)
 
@@ -342,7 +341,7 @@ def test_ops_endpoints_redirect_health_and_quota() -> None:
             "version": __version__,
             "text_model": DEFAULT_TEXT_MODEL,
             "judge_model": DEFAULT_JUDGE_MODEL,
-            "video_model": DEFAULT_FAL_VIDEO_MODEL,
+            "video_model": DEFAULT_VIDEO_MODEL,
             "stock_provider": "pexels",
         }
 
@@ -352,6 +351,7 @@ def test_ops_endpoints_redirect_health_and_quota() -> None:
     assert body["presenter_auth_required"] is True
     assert body["in_memory_scope"] == "partial_per_instance"
     assert body["models"]["text"] == DEFAULT_TEXT_MODEL
+    assert body["models"]["video"] == DEFAULT_VIDEO_MODEL
     assert body["limits"]["daily_render_cap"] == 10
 
 
@@ -511,7 +511,10 @@ def test_hook_test_endpoint_auth_caps_and_errors(monkeypatch: pytest.MonkeyPatch
     assert capped.status_code == 429
 
     err_client, err_service = _build_fake_app()
-    for exc, expected_status in ((VideoClientError("fal down"), 502), (JobTokenError("bad"), 500)):
+    for exc, expected_status in (
+        (VideoClientError("video upstream down"), 502),
+        (JobTokenError("bad"), 500),
+    ):
 
         async def _fail(_req: HookTestRequest, current_exc: Exception = exc) -> object:
             raise current_exc
@@ -538,6 +541,10 @@ def test_poll_render_job_endpoint_success_and_errors(monkeypatch: pytest.MonkeyP
     assert poll_resp.status_code == 200
     assert poll_resp.json()["status"] == "COMPLETED"
     assert len(poll_resp.json()["scenes"]) == 1
+    assert (
+        poll_resp.json()["scenes"][0]["media_url"]
+        == f"/v1/video-ads/jobs/{job_token}/scenes/1/media"
+    )
 
     assert client.get("/v1/video-ads/jobs/malformed-token").status_code == 400
 
@@ -554,13 +561,44 @@ def test_poll_render_job_endpoint_success_and_errors(monkeypatch: pytest.MonkeyP
     assert client.get("/v1/video-ads/jobs/some-token").status_code == 502
 
 
+def test_stream_render_scene_media_endpoint_success_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify GET /v1/video-ads/jobs/{job_token}/scenes/{scene}/media 200, 404, 400, and 502."""
+    client, service = _build_fake_app()
+    render_payload = RenderRequest(variation=_make_variation(), lang="en").model_dump(mode="json")
+    accepted = client.post(
+        "/v1/video-ads/render",
+        json=render_payload,
+        headers={DEMO_KEY_HEADER: TEST_DEMO_KEY},
+    )
+    job_token = accepted.json()["job_token"]
+
+    media_resp = client.get(f"/v1/video-ads/jobs/{job_token}/scenes/1/media")
+    assert media_resp.status_code == 200
+    assert media_resp.content == b"FAKE_MP4_SCENE_1"
+    assert media_resp.headers["content-type"].startswith("video/mp4")
+    assert media_resp.headers["cache-control"] == "private, max-age=300"
+
+    missing_scene_resp = client.get(f"/v1/video-ads/jobs/{job_token}/scenes/2/media")
+    assert missing_scene_resp.status_code == 404
+
+    invalid_token_resp = client.get("/v1/video-ads/jobs/malformed-token/scenes/1/media")
+    assert invalid_token_resp.status_code == 400
+
+    async def _raise_video_err(_token: str, _scene: int) -> tuple[bytes, str]:
+        raise VideoClientError("upstream media download failed")
+
+    monkeypatch.setattr(service, "fetch_render_scene_media", _raise_video_err)
+    assert client.get(f"/v1/video-ads/jobs/{job_token}/scenes/1/media").status_code == 502
+
+
 def test_api_logs_single_line_json_without_secrets_or_ips(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Ensure API operational logs are single-line JSON with zero secrets or client IPs."""
     sentinel_values = (
         "or-sentinel-credential",
-        "fal-sentinel-credential",
         "pexels-sentinel-credential",
         "demo-sentinel-credential",
         "hmac-sentinel-credential",
@@ -570,15 +608,14 @@ def test_api_logs_single_line_json_without_secrets_or_ips(
     settings = _build_test_settings(
         fake_model=True,
         openrouter_api_key=sentinel_values[0],
-        fal_key=sentinel_values[1],
-        pexels_api_key=sentinel_values[2],
-        live_render_token=sentinel_values[3],
-        job_token_secret=sentinel_values[4],
+        pexels_api_key=sentinel_values[1],
+        live_render_token=sentinel_values[2],
+        job_token_secret=sentinel_values[3],
     )
     client, _ = _build_fake_app(settings=settings)
     headers = {
-        DEMO_KEY_HEADER: sentinel_values[3],
-        "X-Forwarded-For": f"{sentinel_values[5]}, {sentinel_values[6]}",
+        DEMO_KEY_HEADER: sentinel_values[2],
+        "X-Forwarded-For": f"{sentinel_values[4]}, {sentinel_values[5]}",
     }
 
     caplog.set_level(logging.INFO, logger="video_ad_director.api")
@@ -612,9 +649,13 @@ def test_api_logs_single_line_json_without_secrets_or_ips(
     )
     job_token = render_resp.json()["job_token"]
     assert client.get(f"/v1/video-ads/jobs/{job_token}", headers=headers).status_code == 200
+    assert (
+        client.get(f"/v1/video-ads/jobs/{job_token}/scenes/1/media", headers=headers).status_code
+        == 200
+    )
 
     api_records = [r for r in caplog.records if r.name == "video_ad_director.api"]
-    assert len(api_records) == 5
+    assert len(api_records) == 6
 
     combined_logs = "\n".join(record.message for record in api_records)
     for record in api_records:

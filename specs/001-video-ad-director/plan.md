@@ -6,7 +6,7 @@
 
 ## Summary
 
-Build `video-ad-director`, a bilingual (`EN` / `PT-BR`) Applied AI and Martech portfolio application that anchors 15-second 9:16 video ad direction in a structured strategic mini-plan, applies hybrid deterministic and semantic guardrails (G1 compliance with whole-word boundaries + verified `quoted_span` paraphrase detection, G2 offer-to-CTA auto-correction, G3 15s pacing and safe-zone warnings), routes Scenes 2 and 3 between free Pexels vertical B-roll and `fal.ai` generative video using a human-calibrated multimodal judge (`1 fps` sampling), protects live GPU spend behind constant-time `X-Demo-Key` verification and prepaid provider hard caps, and showcases 4 synthetic multi-industry scenarios in a strict-CSP GitHub Pages playground backed by 14 compressed `< 1 MB` sample clips.
+Build `video-ad-director`, a bilingual (`EN` / `PT-BR`) Applied AI and Martech portfolio application that anchors 15-second 9:16 video ad direction in a structured strategic mini-plan, applies hybrid deterministic and semantic guardrails (G1 compliance with whole-word boundaries + verified `quoted_span` paraphrase detection, G2 offer-to-CTA auto-correction, G3 15s pacing and safe-zone warnings), routes Scenes 2 and 3 between free Pexels vertical B-roll and OpenRouter generative video (`google/veo-3.1-lite`, `720p`, `9:16`, `generate_audio: false`) using a human-calibrated multimodal judge (`1 fps` sampling), protects live GPU spend behind constant-time `X-Demo-Key` verification and unified OpenRouter prepaid/credit hard caps, and showcases 4 synthetic multi-industry scenarios in a strict-CSP GitHub Pages playground backed by 14 compressed `< 1 MB` sample clips.
 
 ## Technical Context
 
@@ -14,7 +14,7 @@ Build `video-ad-director`, a bilingual (`EN` / `PT-BR`) Applied AI and Martech p
 
 **Primary Dependencies**: FastAPI, Pydantic v2, `pydantic-settings`, `httpx`, `uvicorn`, `ffmpeg` (runtime binary for `1 fps` frame sampling), Ruff, Mypy (`--strict`), Pytest + `pytest-cov`, Promptfoo (`0.109.0`), `@tailwindcss/cli` (precompiled static CSS for `web/`)
 
-**Storage**: Stateless runtime (no database; HMAC-SHA256 signed `job_token` for async `fal.ai` queue polling; static JSON + compressed MP4 samples in `web/assets/samples/`)
+**Storage**: Stateless runtime (no database; HMAC-SHA256 signed `job_token` for async OpenRouter Video polling and authenticated `/scenes/{scene_number}/media` proxy streaming; static JSON + compressed MP4 samples in `web/assets/samples/`)
 
 **Testing**: `pytest` + `pytest-cov` (`100.0%` line/statement coverage), Promptfoo (`dev` vs. held-out `test` suites + `tests/test_evals.py`), `ruff`, `mypy --strict`, `pip-audit`, Semgrep, Gitleaks, CodeQL
 
@@ -26,7 +26,7 @@ Build `video-ad-director`, a bilingual (`EN` / `PT-BR`) Applied AI and Martech p
 
 **Constraints**: Modules `<= 400` lines; functions `<= 40` lines (strict max `60`); `mypy --strict` with zero `Any` outside raw JSON parsing; zero suppressions (`# noqa`, `# type: ignore`, `# pragma: no cover`, `@ts-ignore`); `100.0%` test coverage; strict CSP in `web/`; read-only isolation from `trafego-pago-ai`; 100% synthetic data
 
-**Scale/Scope**: Public portfolio API (`--min-instances=0 --max-instances=1 --memory=512Mi --cpu=1 --timeout=120`), 4 synthetic scenarios (14 sample clips), 40-clip blind video benchmark (`20 fal.ai + ~20 Pexels`)
+**Scale/Scope**: Public portfolio API (`--min-instances=0 --max-instances=1 --memory=512Mi --cpu=1 --timeout=120`), 4 synthetic scenarios (14 sample clips), 40-clip blind video benchmark (`20 google/veo-3.1-lite + ~20 Pexels`)
 
 ## Constitution Check
 
@@ -131,4 +131,4 @@ C:\Users\fabio\development\video-ad-director\
 | Deviation / Extension | Why Needed | Simpler Alternative Rejected Because |
 | --- | --- | --- |
 | 14 modules in `src/video_ad_director/` (extending minimal 8-module template with `video_client.py`, `stock_client.py`, `video_judge.py`, `media_router.py`, `job_token.py`) | Enforces SRP and keeps every file `<= 400` lines across LLM text, Pexels search, `1 fps` multimodal judge, budget-aware router, and HMAC job tokens | Packing video APIs, Pexels search, `ffmpeg` sampling, and routing into `llm.py`/`service.py` would violate SRP and exceed the 400-line file limit |
-| Cloud Run `--timeout=120` (exception to standard `30s` portfolio default; recorded in ADR 003) | Parallel 4-angle storyboard calls (max 1 retry) plus `/render` Pexels top-3 `1 fps` multimodal evaluation before returning `job_token` can exceed 30s on cold starts | A 30s timeout risks aborting `/render` during multimodal candidate evaluation before `fal.ai` queue submission completes |
+| Cloud Run `--timeout=120` (exception to standard `30s` portfolio default; recorded in ADR 003) | Parallel 4-angle storyboard calls (max 1 retry) plus `/render` Pexels top-3 `1 fps` multimodal evaluation before returning `job_token` can exceed 30s on cold starts | A 30s timeout risks aborting `/render` during multimodal candidate evaluation before OpenRouter Video job submission completes |

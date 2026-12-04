@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from video_ad_director.llm import DEFAULT_TEXT_MODEL
 from video_ad_director.models import DEFAULT_MAX_VIDEO_BUDGET_USD
-from video_ad_director.video_client import DEFAULT_FAL_VIDEO_MODEL
+from video_ad_director.video_client import DEFAULT_VIDEO_MODEL
 from video_ad_director.video_judge import DEFAULT_JUDGE_MODEL
 
 DEFAULT_ALLOWED_ORIGINS: tuple[str, ...] = (
@@ -29,13 +29,12 @@ class Settings(BaseSettings):
     )
 
     openrouter_api_key: str = ""
-    fal_key: str = ""
     pexels_api_key: str = ""
     live_render_token: str = ""
     job_token_secret: str = ""
     llm_text_model: str = DEFAULT_TEXT_MODEL
     llm_judge_model: str = DEFAULT_JUDGE_MODEL
-    fal_video_model: str = DEFAULT_FAL_VIDEO_MODEL
+    video_model: str = DEFAULT_VIDEO_MODEL
     default_max_video_budget_usd: float = DEFAULT_MAX_VIDEO_BUDGET_USD
     allowed_origins: Annotated[list[str], NoDecode] = list(DEFAULT_ALLOWED_ORIGINS)
     rate_limit_per_minute: int = 10

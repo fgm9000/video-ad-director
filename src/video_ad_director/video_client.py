@@ -1,4 +1,4 @@
-"""Async fal.ai LTX-2.3 queue client and deterministic offline fake for video generation."""
+"""Async OpenRouter Veo 3.1 Lite video client and deterministic offline fake."""
 
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -11,12 +11,23 @@ from video_ad_director.exceptions import VideoClientError
 from video_ad_director.job_token import SignedSceneJob
 from video_ad_director.models import JobState, SceneJobStatus
 
-FAL_QUEUE_BASE_URL = "https://queue.fal.run"
-DEFAULT_FAL_VIDEO_MODEL = "fal-ai/ltx-2.3/text-to-video/fast"
-FAL_SCENE_API_DURATION: dict[int, int] = {1: 6, 2: 8, 3: 6}
-FAL_COST_PER_SECOND_USD = 0.04
-FAL_SCENE_COST_USD: dict[int, float] = {1: 0.24, 2: 0.32, 3: 0.24}
-DEFAULT_FAL_TIMEOUT_SECONDS = 30.0
+OPENROUTER_VIDEO_BASE_URL = "https://openrouter.ai"
+OPENROUTER_VIDEO_ENDPOINT = f"{OPENROUTER_VIDEO_BASE_URL}/api/v1/videos"
+DEFAULT_VIDEO_MODEL = "google/veo-3.1-lite"
+VIDEO_RESOLUTION = "720p"
+VIDEO_SCENE_API_DURATION: dict[int, int] = {1: 4, 2: 8, 3: 6}
+VIDEO_COST_PER_SECOND_USD = 0.03
+VIDEO_SCENE_COST_USD: dict[int, float] = {1: 0.12, 2: 0.24, 3: 0.18}
+DEFAULT_VIDEO_TIMEOUT_SECONDS = 30.0
+
+_QUEUE_STATUSES: frozenset[str] = frozenset(
+    {"pending", "queued", "submitting", "queued_at_provider", "in_queue"}
+)
+_PROGRESS_STATUSES: frozenset[str] = frozenset(
+    {"in_progress", "processing", "generating", "finalizing"}
+)
+_COMPLETED_STATUSES: frozenset[str] = frozenset({"completed", "succeeded"})
+_FAILED_STATUSES: frozenset[str] = frozenset({"failed", "cancelled", "expired"})
 
 
 @dataclass(frozen=True)
@@ -30,35 +41,29 @@ class QueuedVideoJob:
 
 
 class VideoClient(Protocol):
-    """Protocol for submitting and polling asynchronous scene video generation jobs."""
+    """Protocol for submitting, polling, and fetching asynchronous scene video jobs."""
 
     async def submit_scene(self, scene_number: Literal[1, 2, 3], prompt: str) -> QueuedVideoJob:
-        """Submit a single scene prompt and return its queue job handles."""
+        """Submit a single scene prompt and return its polling and content handles."""
         ...
 
     async def poll_scene(self, job: SignedSceneJob) -> SceneJobStatus:
         """Poll a previously submitted scene job and return its current status."""
         ...
 
-
-class _FalSubmitPayload(PydanticBaseModel):
-    request_id: str
-    status_url: str
-    response_url: str
+    async def fetch_scene_media(self, job: SignedSceneJob) -> tuple[bytes, str]:
+        """Download completed MP4 bytes and content type for a verified scene job."""
+        ...
 
 
-class _FalStatusPayload(PydanticBaseModel):
+class _VideoSubmitPayload(PydanticBaseModel):
+    id: str
+    polling_url: str | None = None
+
+
+class _VideoPollPayload(PydanticBaseModel):
     status: str
-    error: object | None = None
-
-
-class _FalVideoField(PydanticBaseModel):
-    url: str | None = None
-
-
-class _FalResultPayload(PydanticBaseModel):
-    video: _FalVideoField | None = None
-    url: str | None = None
+    unsigned_urls: list[str] | None = None
     error: object | None = None
 
 
@@ -67,28 +72,50 @@ def _format_error(raw_error: object) -> str:
     return raw_error if isinstance(raw_error, str) else str(raw_error)
 
 
+def _normalize_video_url(raw_url: str) -> str:
+    """Convert relative OpenRouter /api/v1/videos paths to canonical HTTPS URLs."""
+    cleaned = raw_url.strip()
+    if cleaned.startswith("/"):
+        return f"{OPENROUTER_VIDEO_BASE_URL}{cleaned}"
+    return cleaned
+
+
+def _normalize_video_status(raw_status: str) -> JobState:
+    """Map OpenRouter video lifecycle strings onto canonical JobState values."""
+    normalized = raw_status.strip().lower()
+    if normalized in _QUEUE_STATUSES:
+        return "IN_QUEUE"
+    if normalized in _PROGRESS_STATUSES:
+        return "IN_PROGRESS"
+    if normalized in _COMPLETED_STATUSES:
+        return "COMPLETED"
+    if normalized in _FAILED_STATUSES:
+        return "FAILED"
+    raise VideoClientError(f"Unexpected OpenRouter video job status: {raw_status}")
+
+
 def _parse_payload[T: PydanticBaseModel](model_cls: type[T], content: bytes, label: str) -> T:
     """Validate response bytes against a Pydantic model or raise VideoClientError."""
     try:
         return model_cls.model_validate_json(content)
     except ValidationError as exc:
-        raise VideoClientError(f"Invalid fal.ai {label} payload") from exc
+        raise VideoClientError(f"Invalid OpenRouter video {label} payload") from exc
 
 
-class FalVideoClient:
-    """Asynchronous HTTP client for fal.ai LTX-2.3 queue submission and polling."""
+class OpenRouterVideoClient:
+    """Async OpenRouter Video Generation client using google/veo-3.1-lite at 720p."""
 
     def __init__(
         self,
         api_key: str,
         *,
-        model: str = DEFAULT_FAL_VIDEO_MODEL,
-        timeout_seconds: float = DEFAULT_FAL_TIMEOUT_SECONDS,
+        model: str = DEFAULT_VIDEO_MODEL,
+        timeout_seconds: float = DEFAULT_VIDEO_TIMEOUT_SECONDS,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        """Initialize the fal.ai queue client with optional shared AsyncClient."""
-        self._api_key = api_key
-        self._model = model.strip("/")
+        """Configure Bearer credentials, model identifier, timeout, and HTTP client."""
+        self._api_key = api_key.strip()
+        self._model = model.strip() or DEFAULT_VIDEO_MODEL
         self._timeout_seconds = timeout_seconds
         self._http_client = http_client
 
@@ -99,96 +126,101 @@ class FalVideoClient:
         *,
         json_body: dict[str, object] | None = None,
     ) -> httpx.Response:
-        """Execute an HTTP request against fal.ai and raise VideoClientError on failure."""
-        headers = {"Authorization": f"Key {self._api_key}"}
+        """Execute an authenticated HTTP call against OpenRouter and validate status."""
+        if not self._api_key:
+            raise VideoClientError("OpenRouter API key is required for video generation.")
+        headers = {"Authorization": f"Bearer {self._api_key}"}
         try:
             if self._http_client is not None:
                 response = await self._http_client.request(
-                    method, url, headers=headers, json=json_body, timeout=self._timeout_seconds
+                    method,
+                    url,
+                    headers=headers,
+                    json=json_body,
+                    timeout=self._timeout_seconds,
+                    follow_redirects=True,
                 )
             else:
-                async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout_seconds, follow_redirects=True
+                ) as client:
                     response = await client.request(method, url, headers=headers, json=json_body)
         except httpx.HTTPError as exc:
-            raise VideoClientError(f"fal.ai transport failure: {exc}") from exc
+            raise VideoClientError(f"OpenRouter video transport failure: {exc}") from exc
 
         if not response.is_success:
-            raise VideoClientError(f"fal.ai request failed with HTTP {response.status_code}")
+            raise VideoClientError(
+                f"OpenRouter video request failed with HTTP {response.status_code}"
+            )
         return response
 
     async def submit_scene(self, scene_number: Literal[1, 2, 3], prompt: str) -> QueuedVideoJob:
-        """Submit a 9:16 1080p scene generation job to fal.ai queue."""
-        url = f"{FAL_QUEUE_BASE_URL}/{self._model}"
+        """Submit a 9:16 720p silent video generation job to OpenRouter."""
         body: dict[str, object] = {
+            "model": self._model,
             "prompt": prompt,
-            "duration": FAL_SCENE_API_DURATION[scene_number],
+            "duration": VIDEO_SCENE_API_DURATION[scene_number],
             "aspect_ratio": "9:16",
-            "resolution": "1080p",
-            "fps": 25,
+            "resolution": VIDEO_RESOLUTION,
             "generate_audio": False,
         }
-        response = await self._request("POST", url, json_body=body)
-        parsed = _parse_payload(_FalSubmitPayload, response.content, "queue submit")
-        if not (
-            parsed.request_id.strip() and parsed.status_url.strip() and parsed.response_url.strip()
-        ):
-            raise VideoClientError("fal.ai queue submit response missing required queue URLs")
-        return QueuedVideoJob(
-            scene_number, parsed.request_id, parsed.status_url, parsed.response_url
+        response = await self._request("POST", OPENROUTER_VIDEO_ENDPOINT, json_body=body)
+        parsed = _parse_payload(_VideoSubmitPayload, response.content, "submit")
+        job_id = parsed.id.strip()
+        if not job_id:
+            raise VideoClientError("OpenRouter video submit response missing job id")
+        raw_poll = (parsed.polling_url or "").strip()
+        status_url = (
+            _normalize_video_url(raw_poll) if raw_poll else f"{OPENROUTER_VIDEO_ENDPOINT}/{job_id}"
         )
+        response_url = f"{status_url.rstrip('/')}/content?index=0"
+        return QueuedVideoJob(scene_number, job_id, status_url, response_url)
 
-    async def _fetch_completed_result(self, job: SignedSceneJob) -> SceneJobStatus:
-        """Fetch completed fal.ai video result URL and map missing/error states."""
-        response = await self._request("GET", job.response_url)
-        parsed = _parse_payload(_FalResultPayload, response.content, "result")
+    async def poll_scene(self, job: SignedSceneJob) -> SceneJobStatus:
+        """Poll an OpenRouter video job and map lifecycle status and content URL."""
+        response = await self._request("GET", job.status_url)
+        parsed = _parse_payload(_VideoPollPayload, response.content, "status")
+        mapped = _normalize_video_status(parsed.status)
+        if mapped in ("IN_QUEUE", "IN_PROGRESS"):
+            return SceneJobStatus(scene_number=job.scene_number, status=mapped)
+        if mapped == "FAILED":
+            error_msg = _format_error(parsed.error) if parsed.error else f"Video {parsed.status}"
+            return SceneJobStatus(scene_number=job.scene_number, status="FAILED", error=error_msg)
         if parsed.error:
             return SceneJobStatus(
                 scene_number=job.scene_number, status="FAILED", error=_format_error(parsed.error)
             )
-        media_url = (parsed.video.url if parsed.video is not None else None) or parsed.url
-        if not media_url or not media_url.strip():
-            return SceneJobStatus(
-                scene_number=job.scene_number,
-                status="FAILED",
-                error="Missing video URL in completed fal.ai response",
-            )
+        first_unsigned = next(
+            (_normalize_video_url(u) for u in (parsed.unsigned_urls or ()) if u.strip()),
+            None,
+        )
+        media_url = first_unsigned or job.response_url
         return SceneJobStatus(
             scene_number=job.scene_number, status="COMPLETED", media_url=media_url
         )
 
-    async def poll_scene(self, job: SignedSceneJob) -> SceneJobStatus:
-        """Poll a queued fal.ai job and fetch the media URL once completed."""
-        response = await self._request("GET", job.status_url)
-        parsed = _parse_payload(_FalStatusPayload, response.content, "status")
-        if parsed.status in ("IN_QUEUE", "IN_PROGRESS"):
-            state: JobState = "IN_QUEUE" if parsed.status == "IN_QUEUE" else "IN_PROGRESS"
-            return SceneJobStatus(scene_number=job.scene_number, status=state)
-        if parsed.status == "FAILED":
-            error_msg = _format_error(parsed.error) if parsed.error else "Video generation failed"
-            return SceneJobStatus(scene_number=job.scene_number, status="FAILED", error=error_msg)
-        if parsed.status == "COMPLETED":
-            if parsed.error:
-                return SceneJobStatus(
-                    scene_number=job.scene_number,
-                    status="FAILED",
-                    error=_format_error(parsed.error),
-                )
-            return await self._fetch_completed_result(job)
-        raise VideoClientError(f"Unexpected fal.ai job status: {parsed.status}")
+    async def fetch_scene_media(self, job: SignedSceneJob) -> tuple[bytes, str]:
+        """Download authenticated MP4 bytes for a completed OpenRouter video job."""
+        response = await self._request("GET", job.response_url)
+        if not response.content:
+            raise VideoClientError("OpenRouter video content response returned empty payload")
+        raw_ct = response.headers.get("content-type", "video/mp4")
+        content_type = raw_ct.split(";", 1)[0].strip() or "video/mp4"
+        return response.content, content_type
 
 
 class FakeVideoClient:
-    """Deterministic offline video client for tests and smoke runs."""
+    """Deterministic offline video client for tests and zero-cost dry runs."""
 
     def __init__(self, *, force_status: JobState = "COMPLETED") -> None:
         """Configure deterministic polling status returned by poll_scene."""
         self._force_status: JobState = force_status
 
     async def submit_scene(self, scene_number: Literal[1, 2, 3], prompt: str) -> QueuedVideoJob:
-        """Return deterministic fal.run queue handles for the given scene."""
+        """Return deterministic OpenRouter video handles for the given scene."""
         _ = prompt
-        base_url = f"{FAL_QUEUE_BASE_URL}/fal-ai/ltx-2.3/requests/fake-{scene_number}"
-        return QueuedVideoJob(scene_number, f"fake-{scene_number}", f"{base_url}/status", base_url)
+        base_url = f"{OPENROUTER_VIDEO_ENDPOINT}/fake-{scene_number}"
+        return QueuedVideoJob(scene_number, f"fake-{scene_number}", base_url, f"{base_url}/content")
 
     async def poll_scene(self, job: SignedSceneJob) -> SceneJobStatus:
         """Return deterministic job status according to force_status."""
@@ -205,3 +237,9 @@ class FakeVideoClient:
                 error=f"Simulated failure for scene {job.scene_number}",
             )
         return SceneJobStatus(scene_number=job.scene_number, status=self._force_status)
+
+    async def fetch_scene_media(self, job: SignedSceneJob) -> tuple[bytes, str]:
+        """Return synthetic MP4 bytes or simulate a failed media fetch."""
+        if self._force_status == "FAILED":
+            raise VideoClientError(f"Simulated media fetch failure for scene {job.scene_number}")
+        return f"FAKE_MP4_SCENE_{job.scene_number}".encode("ascii"), "video/mp4"

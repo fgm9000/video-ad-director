@@ -9,7 +9,7 @@ from video_ad_director.domain import (
     compute_wcag_text_color,
     select_primary_angle,
 )
-from video_ad_director.exceptions import LlmClientError, LlmOutputError
+from video_ad_director.exceptions import JobTokenError, LlmClientError, LlmOutputError
 from video_ad_director.job_token import SignedSceneJob, create_job_token, verify_job_token
 from video_ad_director.llm import DEFAULT_TEXT_MODEL, ModelClient
 from video_ad_director.media_router import plan_render_routing, route_preview_scenes
@@ -34,7 +34,7 @@ from video_ad_director.models import (
 from video_ad_director.parser import generate_angle_with_retry, parse_paraphrase_matches
 from video_ad_director.prompt import build_paraphrase_messages
 from video_ad_director.stock_client import StockVideoClient
-from video_ad_director.video_client import FAL_SCENE_COST_USD, VideoClient
+from video_ad_director.video_client import VIDEO_SCENE_COST_USD, VideoClient
 from video_ad_director.video_judge import VideoJudgeClient
 
 
@@ -60,11 +60,11 @@ def _hook_test_decisions(lang: Language) -> list[SceneRoutingDecision]:
     kept_reason = "Mantida do anúncio base." if lang == "pt" else "Retained from baseline ad."
     scene1 = SceneRoutingDecision(
         scene_number=1,
-        source="fal_ai",
+        source="openrouter_video",
         score=3,
         criteria_passed=3,
         reason=s1_reason,
-        cost_usd=FAL_SCENE_COST_USD[1],
+        cost_usd=VIDEO_SCENE_COST_USD[1],
     )
     kept = [
         SceneRoutingDecision(
@@ -256,14 +256,36 @@ class VideoAdService:
         return RenderAcceptedResponse(
             job_token=job_token,
             decisions=_hook_test_decisions(request.lang),
-            estimated_video_cost_usd=FAL_SCENE_COST_USD[1],
+            estimated_video_cost_usd=VIDEO_SCENE_COST_USD[1],
             estimated_judge_cost_usd=0.0,
         )
 
     async def poll_render_job(self, job_token: str) -> JobStatusResponse:
         """Verify stateless render job token and poll all tracked scenes in parallel."""
         signed_jobs = verify_job_token(job_token, self._job_token_secret)
-        scene_statuses = list(
+        raw_statuses = list(
             await asyncio.gather(*(self._video_client.poll_scene(job) for job in signed_jobs))
         )
+        scene_statuses = [
+            status.model_copy(
+                update={
+                    "media_url": (
+                        f"/v1/video-ads/jobs/{job_token}/scenes/{status.scene_number}/media"
+                    )
+                }
+            )
+            if status.status == "COMPLETED"
+            else status
+            for status in raw_statuses
+        ]
         return JobStatusResponse(status=_aggregate_job_state(scene_statuses), scenes=scene_statuses)
+
+    async def fetch_render_scene_media(
+        self, job_token: str, scene_number: int
+    ) -> tuple[bytes, str]:
+        """Verify job_token and download authenticated video bytes for the requested scene."""
+        signed_jobs = verify_job_token(job_token, self._job_token_secret)
+        target_job = next((job for job in signed_jobs if job.scene_number == scene_number), None)
+        if target_job is None:
+            raise JobTokenError(f"Scene not found in job token: {scene_number}")
+        return await self._video_client.fetch_scene_media(target_job)

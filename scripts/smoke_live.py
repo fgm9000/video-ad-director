@@ -31,7 +31,6 @@ FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "saas_en.json"
 LIVE_REQUIRED_ENV_FIELDS: tuple[tuple[str, str], ...] = (
     ("OPENROUTER_API_KEY", "openrouter_api_key"),
     ("PEXELS_API_KEY", "pexels_api_key"),
-    ("FAL_KEY", "fal_key"),
 )
 
 
@@ -96,7 +95,7 @@ def _build_clients(mode: SmokeMode, settings: Settings) -> SmokeClients:
         video_judge.MultimodalJudgeClient(
             settings.openrouter_api_key, model=settings.llm_judge_model
         ),
-        video_client.FalVideoClient(settings.fal_key, model=settings.fal_video_model),
+        video_client.OpenRouterVideoClient(settings.openrouter_api_key, model=settings.video_model),
     )
 
 
@@ -130,7 +129,7 @@ async def _run_stock_and_judge_stages(
     return stock_stage, judge_stage
 
 
-async def _run_fal_stage(
+async def _run_video_stage(
     scene_1: SceneScript,
     clients: SmokeClients,
     settings: Settings,
@@ -138,7 +137,7 @@ async def _run_fal_stage(
     poll_timeout: float,
     poll_interval: float,
 ) -> dict[str, object]:
-    """Submit Scene 1 to the video backend and poll until completion or timeout."""
+    """Submit Scene 1 to OpenRouter Video, poll until terminal, and download completed bytes."""
     submit_started = time.perf_counter()
     queued = await clients.video_client.submit_scene(1, scene_1.video_prompt)
     submit_latency_ms = _elapsed_ms(submit_started)
@@ -153,15 +152,22 @@ async def _run_fal_stage(
         if status_result.status in ("COMPLETED", "FAILED") or remaining <= 0:
             break
         await asyncio.sleep(min(max(0.0, poll_interval), remaining))
+    media_bytes, content_type = (
+        await clients.video_client.fetch_scene_media(signed_job)
+        if status_result.status == "COMPLETED"
+        else (b"", None)
+    )
     return {
         "submit_latency_ms": submit_latency_ms,
         "poll_latency_ms": _elapsed_ms(poll_started),
         "polls": polls,
         "status": status_result.status,
         "media_url": status_result.media_url,
+        "media_bytes": len(media_bytes),
+        "content_type": content_type,
         "error": status_result.error,
-        "estimated_cost_usd": video_client.FAL_SCENE_COST_USD[1],
-        "model": settings.fal_video_model,
+        "estimated_cost_usd": video_client.VIDEO_SCENE_COST_USD[1],
+        "model": settings.video_model,
     }
 
 
@@ -188,7 +194,7 @@ async def run_smoke(
     }
     scene_1, scene_2 = variation.scenes[0], variation.scenes[1]
     stock_stage, judge_stage = await _run_stock_and_judge_stages(scene_2, clients, settings)
-    fal_stage = await _run_fal_stage(
+    video_stage = await _run_video_stage(
         scene_1, clients, settings, poll_timeout=poll_timeout, poll_interval=poll_interval
     )
     return {
@@ -197,7 +203,7 @@ async def run_smoke(
             "text_angle": text_stage,
             "pexels_search": stock_stage,
             "video_judge": judge_stage,
-            "fal_video": fal_stage,
+            "video_generation": video_stage,
         },
     }
 

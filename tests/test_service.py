@@ -185,6 +185,11 @@ class _RecordingVideoClient:
         state = self._statuses_by_scene.get(job.scene_number, "COMPLETED")
         return await FakeVideoClient(force_status=state).poll_scene(job)
 
+    async def fetch_scene_media(self, job: SignedSceneJob) -> tuple[bytes, str]:
+        """Return synthetic scene bytes or raise when configured as FAILED."""
+        state = self._statuses_by_scene.get(job.scene_number, "COMPLETED")
+        return await FakeVideoClient(force_status=state).fetch_scene_media(job)
+
 
 def _build_service(
     *,
@@ -429,10 +434,10 @@ async def test_start_render_submits_only_escalated_scenes_and_issues_signed_toke
 
     rec_pass = _RecordingVideoClient()
     resp_pass = await _build_service(video_client=rec_pass, default_judge_passed=True).start_render(
-        RenderRequest(variation=variation, max_video_budget_usd=0.80)
+        RenderRequest(variation=variation, max_video_budget_usd=0.54)
     )
     assert [num for num, _ in rec_pass.submitted] == [1]
-    assert resp_pass.estimated_video_cost_usd == 0.24
+    assert resp_pass.estimated_video_cost_usd == 0.12
     assert resp_pass.estimated_judge_cost_usd == 0.012
     verified_pass = verify_job_token(resp_pass.job_token, TEST_SIGNING_KEY)
     assert [job.scene_number for job in verified_pass] == [1]
@@ -440,9 +445,9 @@ async def test_start_render_submits_only_escalated_scenes_and_issues_signed_toke
     rec_fail = _RecordingVideoClient()
     resp_fail = await _build_service(
         video_client=rec_fail, default_judge_passed=False
-    ).start_render(RenderRequest(variation=variation, max_video_budget_usd=0.80))
+    ).start_render(RenderRequest(variation=variation, max_video_budget_usd=0.54))
     assert [num for num, _ in rec_fail.submitted] == [1, 2, 3]
-    assert resp_fail.estimated_video_cost_usd == 0.80
+    assert resp_fail.estimated_video_cost_usd == 0.54
     verified_fail = verify_job_token(resp_fail.job_token, TEST_SIGNING_KEY)
     assert [job.scene_number for job in verified_fail] == [1, 2, 3]
 
@@ -468,17 +473,17 @@ async def test_start_hook_test_submits_only_scene1_and_retains_scenes_2_and_3(
     verified = verify_job_token(response.job_token, TEST_SIGNING_KEY)
     assert [job.scene_number for job in verified] == [1]
     assert [d.source for d in response.decisions] == [
-        "fal_ai",
+        "openrouter_video",
         "sample_pregenerated",
         "sample_pregenerated",
     ]
-    assert response.estimated_video_cost_usd == 0.24
+    assert response.estimated_video_cost_usd == 0.12
     assert response.estimated_judge_cost_usd == 0.0
 
 
 @pytest.mark.parametrize("expected_state", ["COMPLETED", "IN_QUEUE", "IN_PROGRESS", "FAILED"])
 async def test_poll_render_job_single_scene_states(expected_state: JobState) -> None:
-    """poll_render_job maps every single-scene state cleanly."""
+    """poll_render_job maps every single-scene state and rewrites completed media URL."""
     service = _build_service(video_client=FakeVideoClient(force_status=expected_state))
     started = await service.start_hook_test(
         HookTestRequest(
@@ -493,6 +498,12 @@ async def test_poll_render_job_single_scene_states(expected_state: JobState) -> 
     assert polled.status == expected_state
     assert len(polled.scenes) == 1
     assert polled.scenes[0].status == expected_state
+    expected_url = (
+        f"/v1/video-ads/jobs/{started.job_token}/scenes/1/media"
+        if expected_state == "COMPLETED"
+        else None
+    )
+    assert polled.scenes[0].media_url == expected_url
 
 
 @pytest.mark.parametrize(
@@ -512,15 +523,46 @@ async def test_poll_render_job_multi_scene_aggregation_precedence(
     video_client = _RecordingVideoClient(statuses_by_scene=statuses_by_scene)
     service = _build_service(video_client=video_client, default_judge_passed=False)
     accepted = await service.start_render(
-        RenderRequest(variation=_make_variation(), max_video_budget_usd=0.80)
+        RenderRequest(variation=_make_variation(), max_video_budget_usd=0.54)
     )
     polled = await service.poll_render_job(accepted.job_token)
 
     assert polled.status == expected_aggregate
     assert [scene.scene_number for scene in polled.scenes] == [1, 2, 3]
+    for scene in polled.scenes:
+        if scene.status == "COMPLETED":
+            assert (
+                scene.media_url
+                == f"/v1/video-ads/jobs/{accepted.job_token}/scenes/{scene.scene_number}/media"
+            )
+        else:
+            assert scene.media_url is None
 
 
 async def test_poll_render_job_rejects_invalid_token() -> None:
     """poll_render_job rejects tampered or malformed job tokens."""
     with pytest.raises(JobTokenError):
         await _build_service().poll_render_job("invalid-token")
+
+
+async def test_fetch_render_scene_media_success_and_errors() -> None:
+    """fetch_render_scene_media returns bytes for tracked scenes and rejects missing ones."""
+    service = _build_service()
+    started = await service.start_hook_test(
+        HookTestRequest(
+            scene1=_make_scene(1, overlay_text="Hook"),
+            fixed_scenes=[
+                _make_scene(2, overlay_text="Proof"),
+                _make_scene(3, overlay_text="Offer"),
+            ],
+        )
+    )
+    media_bytes, content_type = await service.fetch_render_scene_media(started.job_token, 1)
+    assert media_bytes == b"FAKE_MP4_SCENE_1"
+    assert content_type == "video/mp4"
+
+    with pytest.raises(JobTokenError, match="Scene not found in job token: 2"):
+        await service.fetch_render_scene_media(started.job_token, 2)
+
+    with pytest.raises(JobTokenError):
+        await service.fetch_render_scene_media("invalid-token", 1)

@@ -442,7 +442,9 @@ def test_render_request_enforces_budget_bounds_and_strict_fields() -> None:
     variation = _make_variation("logica")
 
     default_req = RenderRequest(variation=variation)
-    assert default_req.max_video_budget_usd == DEFAULT_MAX_VIDEO_BUDGET_USD
+    assert default_req.max_video_budget_usd == DEFAULT_MAX_VIDEO_BUDGET_USD == 0.54
+    assert MIN_VIDEO_BUDGET_USD == 0.12
+    assert MAX_ALLOWED_VIDEO_BUDGET_USD == 0.54
 
     min_req = RenderRequest(variation=variation, max_video_budget_usd=MIN_VIDEO_BUDGET_USD)
     max_req = RenderRequest(
@@ -453,10 +455,10 @@ def test_render_request_enforces_budget_bounds_and_strict_fields() -> None:
     assert max_req.max_video_budget_usd == MAX_ALLOWED_VIDEO_BUDGET_USD
 
     with pytest.raises(ValidationError):
-        RenderRequest(variation=variation, max_video_budget_usd=0.23)
+        RenderRequest(variation=variation, max_video_budget_usd=0.11)
 
     with pytest.raises(ValidationError):
-        RenderRequest(variation=variation, max_video_budget_usd=0.81)
+        RenderRequest(variation=variation, max_video_budget_usd=0.55)
 
 
 def test_hook_test_request_enforces_scene1_and_fixed_scenes23() -> None:
@@ -482,14 +484,24 @@ def test_hook_test_request_enforces_scene1_and_fixed_scenes23() -> None:
 
 
 def test_routing_and_job_status_response_models_construct_cleanly() -> None:
-    decisions = [_make_routing_decision(1), _make_routing_decision(2), _make_routing_decision(3)]
+    scene1_ai = SceneRoutingDecision(
+        scene_number=1,
+        source="openrouter_video",
+        media_url=None,
+        score=3,
+        criteria_passed=3,
+        reason="Scene 1 uses OpenRouter video generation.",
+        low_adherence_warning=False,
+        cost_usd=0.12,
+    )
+    decisions = [scene1_ai, _make_routing_decision(2), _make_routing_decision(3)]
     preview = RoutePreviewResponse(decisions=decisions[1:], estimated_judge_cost_usd=0.004)
     sample_ref = ".".join(("signed", "job", "ref"))
     accepted = RenderAcceptedResponse.model_validate(
         {
             "job_token": f"  {sample_ref}  ",
             "decisions": decisions,
-            "estimated_video_cost_usd": 0.24,
+            "estimated_video_cost_usd": 0.12,
             "estimated_judge_cost_usd": 0.004,
         }
     )

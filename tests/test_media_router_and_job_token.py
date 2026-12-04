@@ -8,10 +8,11 @@ import pytest
 
 from video_ad_director.exceptions import JobTokenError, StockMediaError
 from video_ad_director.job_token import (
+    OPENROUTER_VIDEO_ALLOWED_PREFIX,
     SignedSceneJob,
     _sign_b64_payload,
     create_job_token,
-    is_allowed_fal_queue_url,
+    is_allowed_video_queue_url,
     verify_job_token,
 )
 from video_ad_director.media_router import (
@@ -24,8 +25,8 @@ from video_ad_director.stock_client import FakeStockClient, StockClipCandidate
 from video_ad_director.video_judge import FakeJudgeClient
 
 TEST_SIGNING_KEY = "unit-test-hmac-key-value"
-VALID_STATUS_URL = "https://queue.fal.run/fal-ai/ltx-2.3/requests/req-1/status"
-VALID_RESPONSE_URL = "https://queue.fal.run/fal-ai/ltx-2.3/requests/req-1"
+VALID_STATUS_URL = "https://openrouter.ai/api/v1/videos/vid-1"
+VALID_RESPONSE_URL = "https://openrouter.ai/api/v1/videos/vid-1/content?index=0"
 SAFE_ZONE = "Vertical 9:16 composition, safe zone top 25% and bottom 35% negative space."
 
 
@@ -149,27 +150,29 @@ class _RecordingStockClient:
 # ---------------------------------------------------------------------------
 
 
-def test_is_allowed_fal_queue_url_accepts_canonical_queue_urls() -> None:
-    """Canonical HTTPS queue.fal.run URLs are accepted."""
-    assert is_allowed_fal_queue_url(VALID_STATUS_URL) is True
-    assert is_allowed_fal_queue_url(VALID_RESPONSE_URL) is True
+def test_is_allowed_video_queue_url_accepts_canonical_openrouter_urls() -> None:
+    """Canonical HTTPS OpenRouter video endpoints are accepted."""
+    assert OPENROUTER_VIDEO_ALLOWED_PREFIX == "https://openrouter.ai/api/v1/videos/"
+    assert is_allowed_video_queue_url(VALID_STATUS_URL) is True
+    assert is_allowed_video_queue_url(VALID_RESPONSE_URL) is True
 
 
 @pytest.mark.parametrize(
     "bad_url",
     [
-        "http://queue.fal.run/fal-ai/ltx-2.3/requests/req-1/status",
-        "https://evil.example.com/fal-ai/ltx-2.3/requests/req-1",
-        "https://queue.fal.run.evil.example.com/fal-ai/requests/req-1",
-        "https://user@queue.fal.run/fal-ai/requests/req-1",
-        "https://queue.fal.run/fal-ai/@evil/requests/req-1",
-        "https://queue.fal.run/fal-ai/../internal/secret",
+        "http://openrouter.ai/api/v1/videos/vid-1",
+        "https://openrouter.ai/api/v1/videos",
+        "https://evil.example.com/api/v1/videos/vid-1",
+        "https://openrouter.ai.evil.example.com/api/v1/videos/vid-1",
+        "https://user@openrouter.ai/api/v1/videos/vid-1",
+        "https://openrouter.ai/api/v1/videos/@evil/vid-1",
+        "https://openrouter.ai/api/v1/videos/../internal/secret",
         "",
     ],
 )
-def test_is_allowed_fal_queue_url_rejects_untrusted_or_malformed_urls(bad_url: str) -> None:
+def test_is_allowed_video_queue_url_rejects_untrusted_or_malformed_urls(bad_url: str) -> None:
     """Non-HTTPS, wrong-host, userinfo/at-sign, and traversal URLs are rejected."""
-    assert is_allowed_fal_queue_url(bad_url) is False
+    assert is_allowed_video_queue_url(bad_url) is False
 
 
 def test_create_and_verify_job_token_happy_path() -> None:
@@ -178,8 +181,8 @@ def test_create_and_verify_job_token_happy_path() -> None:
         SignedSceneJob(1, VALID_STATUS_URL, VALID_RESPONSE_URL),
         SignedSceneJob(
             2,
-            "https://queue.fal.run/fal-ai/ltx-2.3/requests/req-2/status",
-            "https://queue.fal.run/fal-ai/ltx-2.3/requests/req-2",
+            "https://openrouter.ai/api/v1/videos/vid-2",
+            "https://openrouter.ai/api/v1/videos/vid-2/content?index=0",
         ),
     ]
     token = create_job_token(scenes, TEST_SIGNING_KEY, now_epoch=1_000, ttl_seconds=600)
@@ -209,12 +212,12 @@ def test_create_job_token_rejects_invalid_arguments() -> None:
             [SignedSceneJob(bad_scene_num, VALID_STATUS_URL, VALID_RESPONSE_URL)],
             TEST_SIGNING_KEY,
         )
-    with pytest.raises(JobTokenError, match="Disallowed fal.ai status_url"):
+    with pytest.raises(JobTokenError, match="Disallowed OpenRouter status_url"):
         create_job_token(
-            [SignedSceneJob(1, "http://queue.fal.run/bad", VALID_RESPONSE_URL)],
+            [SignedSceneJob(1, "http://openrouter.ai/api/v1/videos/bad", VALID_RESPONSE_URL)],
             TEST_SIGNING_KEY,
         )
-    with pytest.raises(JobTokenError, match="Disallowed fal.ai response_url"):
+    with pytest.raises(JobTokenError, match="Disallowed OpenRouter response_url"):
         create_job_token(
             [SignedSceneJob(1, VALID_STATUS_URL, "https://evil.example.com/bad")],
             TEST_SIGNING_KEY,
@@ -264,7 +267,7 @@ def test_verify_job_token_rejects_malformed_tampered_and_expired_tokens() -> Non
             "scenes": [
                 {
                     "scene_number": 1,
-                    "status_url": "https://queue.fal.run/fal-ai/../evil",
+                    "status_url": "https://openrouter.ai/api/v1/videos/../evil",
                     "response_url": VALID_RESPONSE_URL,
                 }
             ],
@@ -272,7 +275,7 @@ def test_verify_job_token_rejects_malformed_tampered_and_expired_tokens() -> Non
         }
     ).encode("utf-8")
     tampered_inner_token = _encode_signed_raw(tampered_inner_payload)
-    with pytest.raises(JobTokenError, match="Disallowed fal.ai status_url"):
+    with pytest.raises(JobTokenError, match="Disallowed OpenRouter status_url"):
         verify_job_token(tampered_inner_token, TEST_SIGNING_KEY, now_epoch=1_000)
 
 
@@ -370,49 +373,57 @@ async def test_route_preview_scenes_runs_scenes_2_and_3_with_aggregated_judge_co
     assert response.estimated_judge_cost_usd == 0.012
 
 
-async def test_plan_render_routing_both_stock_pass_costs_024() -> None:
-    """When Scenes 2 & 3 pass Pexels, only Scene 1 uses fal_ai for $0.24 total."""
+async def test_plan_render_routing_both_stock_pass_costs_012() -> None:
+    """When Scenes 2 & 3 pass Pexels, only Scene 1 uses openrouter_video for $0.12 total."""
     variation = _make_variation()
     plans_en, judge_cost = await plan_render_routing(
-        variation, 0.80, FakeStockClient(), FakeJudgeClient(default_passed=True), lang="en"
+        variation, 0.54, FakeStockClient(), FakeJudgeClient(default_passed=True), lang="en"
     )
     assert [p.decision.scene_number for p in plans_en] == [1, 2, 3]
-    assert [p.decision.source for p in plans_en] == ["fal_ai", "pexels_stock", "pexels_stock"]
+    assert [p.decision.source for p in plans_en] == [
+        "openrouter_video",
+        "pexels_stock",
+        "pexels_stock",
+    ]
     assert [p.needs_ai_escalation for p in plans_en] == [True, False, False]
-    assert round(sum(p.decision.cost_usd for p in plans_en), 2) == 0.24
+    assert round(sum(p.decision.cost_usd for p in plans_en), 2) == 0.12
     assert judge_cost == 0.012
     assert "3s Hook" in plans_en[0].decision.reason
 
     plans_pt, _ = await plan_render_routing(
-        variation, 0.80, FakeStockClient(), FakeJudgeClient(default_passed=True), lang="pt"
+        variation, 0.54, FakeStockClient(), FakeJudgeClient(default_passed=True), lang="pt"
     )
     assert "Gancho 3s" in plans_pt[0].decision.reason
 
 
-async def test_plan_render_routing_both_fail_budget_080_escalates_both() -> None:
-    """With max_video_budget_usd=0.80, failing Scenes 2 & 3 both escalate to fal_ai ($0.80)."""
+async def test_plan_render_routing_both_fail_budget_054_escalates_both() -> None:
+    """With max_video_budget_usd=0.54, failing Scenes 2 & 3 both escalate ($0.54)."""
     variation = _make_variation()
     plans, judge_cost = await plan_render_routing(
-        variation, 0.80, FakeStockClient(), FakeJudgeClient(default_passed=False), lang="pt"
+        variation, 0.54, FakeStockClient(), FakeJudgeClient(default_passed=False), lang="pt"
     )
-    assert [p.decision.source for p in plans] == ["fal_ai", "fal_ai", "fal_ai"]
+    assert [p.decision.source for p in plans] == [
+        "openrouter_video",
+        "openrouter_video",
+        "openrouter_video",
+    ]
     assert all(p.needs_ai_escalation for p in plans)
     assert all(not p.decision.low_adherence_warning for p in plans)
     assert all(p.decision.media_url is None for p in plans)
     assert all(p.decision.attribution is None for p in plans)
-    assert round(sum(p.decision.cost_usd for p in plans), 2) == 0.80
+    assert round(sum(p.decision.cost_usd for p in plans), 2) == 0.54
     assert judge_cost == 0.012
     assert "escalada para geração por IA" in plans[1].decision.reason
 
 
-async def test_plan_render_routing_budget_056_escalates_lowest_score_scene() -> None:
-    """With budget=0.56 and both failing, only the lowest-score scene escalates to fal_ai."""
+async def test_plan_render_routing_constrained_budgets_036_and_030() -> None:
+    """Constrained budgets escalate Scene 2 at 0.36 or fall through to Scene 3 at 0.30."""
     s2_clips = [StockClipCandidate("s2", "https://example.invalid/s2.mp4", None, 9, "C2")]
     s3_clips = [StockClipCandidate("s3", "https://example.invalid/s3.mp4", None, 9, "C3")]
     stock = _RecordingStockClient(
         clips_by_query_substring={"team reviewing": s2_clips, "founder smiling": s3_clips}
     )
-    judge = FakeJudgeClient(
+    s2_worst_judge = FakeJudgeClient(
         verdicts_by_url={
             "https://example.invalid/s2.mp4": _verdict(
                 scene_match=False, safe_zone_clear=False, tie_break_score=1, reason="Poor s2"
@@ -424,17 +435,25 @@ async def test_plan_render_routing_budget_056_escalates_lowest_score_scene() -> 
     )
     variation = _make_variation()
 
-    plans, _ = await plan_render_routing(variation, 0.56, stock, judge, lang="en")
-    by_scene = {p.decision.scene_number: p for p in plans}
-    assert by_scene[1].decision.source == "fal_ai"
-    assert by_scene[2].decision.source == "fal_ai"
+    plans_036, _ = await plan_render_routing(variation, 0.36, stock, s2_worst_judge, lang="en")
+    by_scene = {p.decision.scene_number: p for p in plans_036}
+    assert by_scene[1].decision.source == "openrouter_video"
+    assert by_scene[2].decision.source == "openrouter_video"
     assert by_scene[2].needs_ai_escalation is True
     assert by_scene[2].decision.low_adherence_warning is False
     assert by_scene[3].decision.source == "pexels_stock"
     assert by_scene[3].needs_ai_escalation is False
     assert by_scene[3].decision.low_adherence_warning is True
     assert by_scene[3].decision.media_url == "https://example.invalid/s3.mp4"
-    assert round(sum(p.decision.cost_usd for p in plans), 2) == 0.56
+    assert round(sum(p.decision.cost_usd for p in plans_036), 2) == 0.36
+
+    plans_030, _ = await plan_render_routing(variation, 0.30, stock, s2_worst_judge, lang="en")
+    by_scene_030 = {p.decision.scene_number: p for p in plans_030}
+    assert by_scene_030[2].decision.source == "pexels_stock"
+    assert by_scene_030[2].decision.low_adherence_warning is True
+    assert by_scene_030[3].decision.source == "openrouter_video"
+    assert by_scene_030[3].needs_ai_escalation is True
+    assert round(sum(p.decision.cost_usd for p in plans_030), 2) == 0.30
 
     flipped_judge = FakeJudgeClient(
         verdicts_by_url={
@@ -446,31 +465,31 @@ async def test_plan_render_routing_budget_056_escalates_lowest_score_scene() -> 
             ),
         }
     )
-    flipped_plans, _ = await plan_render_routing(variation, 0.56, stock, flipped_judge)
+    flipped_plans, _ = await plan_render_routing(variation, 0.36, stock, flipped_judge)
     flipped_by_scene = {p.decision.scene_number: p for p in flipped_plans}
-    assert flipped_by_scene[3].decision.source == "fal_ai"
+    assert flipped_by_scene[3].decision.source == "openrouter_video"
     assert flipped_by_scene[2].decision.source == "pexels_stock"
     assert flipped_by_scene[2].decision.low_adherence_warning is True
-    assert round(sum(p.decision.cost_usd for p in flipped_plans), 2) == 0.48
+    assert round(sum(p.decision.cost_usd for p in flipped_plans), 2) == 0.30
 
 
 async def test_plan_render_routing_stock_error_on_scene2_escalation_vs_insufficient_budget() -> (
     None
 ):
-    """StockMediaError on Scene 2 escalates with budget and raises when budget is 0.24."""
+    """StockMediaError on Scene 2 escalates with budget and raises when budget is 0.12."""
     stock = _RecordingStockClient(fail_on_substring="team reviewing")
     judge = FakeJudgeClient(default_passed=True)
     variation = _make_variation()
 
-    plans, _ = await plan_render_routing(variation, 0.80, stock, judge)
+    plans, _ = await plan_render_routing(variation, 0.54, stock, judge)
     by_scene = {p.decision.scene_number: p for p in plans}
-    assert by_scene[2].decision.source == "fal_ai"
+    assert by_scene[2].decision.source == "openrouter_video"
     assert by_scene[2].needs_ai_escalation is True
     assert by_scene[3].decision.source == "pexels_stock"
-    assert round(sum(p.decision.cost_usd for p in plans), 2) == 0.56
+    assert round(sum(p.decision.cost_usd for p in plans), 2) == 0.36
 
     with pytest.raises(StockMediaError, match="insufficient budget"):
-        await plan_render_routing(variation, 0.24, stock, judge)
+        await plan_render_routing(variation, 0.12, stock, judge)
 
 
 async def test_plan_render_routing_empty_stock_search_query_falls_back_to_video_prompt() -> None:
@@ -479,6 +498,6 @@ async def test_plan_render_routing_empty_stock_search_query_falls_back_to_video_
     stock = _RecordingStockClient()
     judge = FakeJudgeClient(default_passed=True)
 
-    await plan_render_routing(variation, 0.80, stock, judge)
+    await plan_render_routing(variation, 0.54, stock, judge)
     queried = [call[0] for call in stock.calls]
     assert variation.scenes[1].video_prompt in queried

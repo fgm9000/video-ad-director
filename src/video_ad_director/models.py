@@ -12,16 +12,16 @@ Language = Literal["en", "pt"]
 AngleType = Literal["dor", "desejo", "logica", "prova_social"]
 RuleId = Literal["G1", "G2", "G3"]
 FindingSeverity = Literal["warning", "auto_corrected"]
-MediaSource = Literal["fal_ai", "pexels_stock", "sample_pregenerated"]
+MediaSource = Literal["openrouter_video", "pexels_stock", "sample_pregenerated"]
 JobState = Literal["IN_QUEUE", "IN_PROGRESS", "COMPLETED", "FAILED"]
 
 ORDERED_ANGLES: tuple[AngleType, ...] = ("dor", "desejo", "logica", "prova_social")
 SCENE_DURATIONS_SECONDS: dict[int, int] = {1: 3, 2: 7, 3: 5}
 TOTAL_AD_DURATION_SECONDS = 15
 DEFAULT_BRAND_COLOR = "#1A73E8"
-DEFAULT_MAX_VIDEO_BUDGET_USD = 0.80
-MIN_VIDEO_BUDGET_USD = 0.24
-MAX_ALLOWED_VIDEO_BUDGET_USD = 0.80
+DEFAULT_MAX_VIDEO_BUDGET_USD = 0.54
+MIN_VIDEO_BUDGET_USD = 0.12
+MAX_ALLOWED_VIDEO_BUDGET_USD = 0.54
 HEX_COLOR_PATTERN = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 

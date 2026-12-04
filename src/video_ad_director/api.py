@@ -6,7 +6,7 @@ import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 
 from video_ad_director import __version__
 from video_ad_director.exceptions import (
@@ -37,7 +37,7 @@ from video_ad_director.models import (
 from video_ad_director.service import VideoAdService
 from video_ad_director.settings import Settings, get_settings
 from video_ad_director.stock_client import FakeStockClient, PexelsStockClient
-from video_ad_director.video_client import FakeVideoClient, FalVideoClient
+from video_ad_director.video_client import FakeVideoClient, OpenRouterVideoClient
 from video_ad_director.video_judge import FakeJudgeClient, MultimodalJudgeClient
 
 logger = logging.getLogger("video_ad_director.api")
@@ -80,7 +80,7 @@ def _build_default_service(settings: Settings) -> VideoAdService:
     openrouter_key = settings.openrouter_api_key
     return VideoAdService(
         model_client=OpenRouterClient(openrouter_key, model=settings.llm_text_model),
-        video_client=FalVideoClient(settings.fal_key, model=settings.fal_video_model),
+        video_client=OpenRouterVideoClient(openrouter_key, model=settings.video_model),
         stock_client=PexelsStockClient(settings.pexels_api_key),
         judge_client=MultimodalJudgeClient(openrouter_key, model=settings.llm_judge_model),
         job_token_secret=signing_value,
@@ -135,7 +135,7 @@ def _register_ops_routes(app: FastAPI, settings: Settings, limiter: RateLimiter)
             "version": __version__,
             "text_model": settings.llm_text_model,
             "judge_model": settings.llm_judge_model,
-            "video_model": settings.fal_video_model,
+            "video_model": settings.video_model,
             "stock_provider": "pexels",
         }
 
@@ -147,7 +147,7 @@ def _register_ops_routes(app: FastAPI, settings: Settings, limiter: RateLimiter)
             "models": {
                 "text": settings.llm_text_model,
                 "judge": settings.llm_judge_model,
-                "video": settings.fal_video_model,
+                "video": settings.video_model,
             },
             "limits": limiter.get_snapshot(),
         }
@@ -231,7 +231,7 @@ def _register_render_routes(
 
 
 def _register_job_routes(app: FastAPI, service: VideoAdService) -> None:
-    """Register stateless render job polling endpoint."""
+    """Register stateless render job polling and authenticated media proxy endpoints."""
 
     @app.get("/v1/video-ads/jobs/{job_token}", response_model=JobStatusResponse)
     async def poll_render_job(job_token: str) -> JobStatusResponse:
@@ -245,6 +245,26 @@ def _register_job_routes(app: FastAPI, service: VideoAdService) -> None:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         _log_timed("job_poll", started, status=result.status, scenes_count=len(result.scenes))
         return result
+
+    @app.get("/v1/video-ads/jobs/{job_token}/scenes/{scene_number}/media")
+    async def stream_render_scene_media(job_token: str, scene_number: int) -> Response:
+        started = time.perf_counter()
+        try:
+            media_bytes, content_type = await service.fetch_render_scene_media(
+                job_token, scene_number
+            )
+        except JobTokenError as exc:
+            detail = str(exc)
+            status_code = 404 if "Scene not found" in detail else 400
+            raise HTTPException(status_code=status_code, detail=detail) from exc
+        except VideoClientError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        _log_timed("job_media_proxy", started, scene_number=scene_number, bytes=len(media_bytes))
+        return Response(
+            content=media_bytes,
+            media_type=content_type,
+            headers={"Cache-Control": "private, max-age=300"},
+        )
 
 
 def create_app(
