@@ -27,7 +27,8 @@ JUDGE_SYSTEM_PROMPT = (
     'with keys: "scene_match" (bool: visuals match the scene concept), '
     '"safe_zone_clear" (bool: center and lower-third safe zones are free of watermarks, '
     "embedded text, or heavy visual clutter), "
-    '"no_visual_defect" (bool: frames are sharp and free of glitches, distortion, or blackouts), '
+    '"no_visual_defect" (bool: frames are sharp and free of glitches, distortion, blackouts, '
+    "or physical impossibilities like screen UI bleeding onto the back of a laptop lid), "
     '"tie_break_score" (int 0..3: overall aesthetic fit), and '
     '"reason" (concise single-sentence justification).'
 )
