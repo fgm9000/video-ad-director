@@ -85,8 +85,8 @@ description: "Atomic task list for video-ad-director (001-video-ad-director)"
 
 **Purpose**: Enforce the Quality Ratchet and wire GitHub DevSecOps workflows (`FR-021`, `FR-022`).
 
-- [ ] T026 [P] [US5] Implement `scripts/quality_baseline.py` and `scripts/quality_check.py` (checking Ruff, `mypy --strict`, `pytest --cov=src` at `100.0%`, `0` skipped tests, and `0` suppression comments), add `"scripts"` to `[tool.mypy] files` in `pyproject.toml`, and generate `quality-baseline.json` (`FR-021`)
-- [ ] T027 [P] [US5] Create `.github/workflows/ci.yml` (`ratchet`, `pip-audit`, Semgrep `p/owasp-top-ten`+`p/python`+`p/fastapi`, Gitleaks `v8.24.3`, Promptfoo `eval-fake` labeled as integration check with `--no-cache --no-write`), `.github/workflows/codeql.yml`, and `.github/dependabot.yml` (`FR-022`)
+- [x] T026 [P] [US5] Implement `scripts/quality_baseline.py` and `scripts/quality_check.py` (checking Ruff, `mypy --strict`, `pytest --cov=src` at `100.0%`, `0` skipped tests, and `0` suppression comments), add `"scripts"` to `[tool.mypy] files` in `pyproject.toml`, and generate `quality-baseline.json` (`FR-021`)
+- [x] T027 [P] [US5] Create `.github/workflows/ci.yml` (`ratchet`, `pip-audit`, Semgrep `p/owasp-top-ten`+`p/python`+`p/fastapi`, Gitleaks `v8.24.3`, Promptfoo `eval-fake` labeled as integration check with `--no-cache --no-write`), `.github/workflows/codeql.yml`, and `.github/dependabot.yml` (`FR-022`)
 
 **Checkpoint**: `uv run python scripts/quality_check.py` reports `100.0%` coverage, `0` mypy/ruff/suppression issues.
 
