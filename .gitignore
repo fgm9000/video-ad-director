@@ -1,0 +1,31 @@
+# Virtual environment
+.venv/
+
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Type checker cache
+.mypy_cache/
+
+# Test and coverage caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Promptfoo & local evaluation/benchmark scratch
+.promptfoo/
+eval-results-live.json
+benchmark_raw/
