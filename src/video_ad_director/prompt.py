@@ -12,8 +12,8 @@ from video_ad_director.constants import (
 from video_ad_director.models import AngleType, AngleVariation, Language, StrategicPlanInput
 
 SAFE_ZONE_DECLARATION = (
-    "Vertical 9:16 framing with negative space in the top 25% and bottom 35% "
-    "safe zone for captions and UI overlays."
+    "Vertical framing with clean empty negative space above the subject and in the "
+    "lower foreground, no on-screen text, no numbers, no logos."
 )
 
 _FORBIDDEN_TOKENS_CSV = ", ".join(FORBIDDEN_VIDEO_TOKENS)
@@ -32,6 +32,8 @@ PROMPT_EN = (
     "- Avoid generic hook openings like 'Discover' or 'Learn how'.\n"
     "- video_prompt must be realistic English with explicit camera or subject motion "
     f"and include: {SAFE_ZONE_DECLARATION}\n"
+    "- Never put aspect-ratio numbers (9:16), percentages (25%, 35%), or UI/caption "
+    "jargon inside video_prompt (aspect ratio is passed separately to the API).\n"
     f"- Never use forbidden video prompt tokens: {_FORBIDDEN_TOKENS_CSV}.\n"
     f"- Include stock_search_query and stock_fallback_query ({STOCK_QUERY_MIN_WORDS}-"
     f"{STOCK_QUERY_MAX_WORDS} English words) on scenes 2 and 3.\n"
@@ -53,6 +55,8 @@ PROMPT_PT = (
     "- Evite aberturas genericas como 'Descubra' ou 'Aprenda'.\n"
     "- video_prompt deve ser em ingles realista com movimento explicito de camera ou "
     f"sujeito e incluir: {SAFE_ZONE_DECLARATION}\n"
+    "- Nunca coloque numeros de proporcao (9:16), porcentagens (25%, 35%) nem "
+    "termos de UI/legendas dentro de video_prompt (a proporcao vai via API).\n"
     f"- Nunca use tokens proibidos em video_prompt: {_FORBIDDEN_TOKENS_CSV}.\n"
     f"- Inclua stock_search_query e stock_fallback_query ({STOCK_QUERY_MIN_WORDS} a "
     f"{STOCK_QUERY_MAX_WORDS} palavras em ingles) nas cenas 2 e 3.\n"

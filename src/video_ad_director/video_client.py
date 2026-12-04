@@ -1,5 +1,6 @@
 """Async OpenRouter Veo 3.1 Lite video client and deterministic offline fake."""
 
+import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -28,6 +29,34 @@ _PROGRESS_STATUSES: frozenset[str] = frozenset(
 )
 _COMPLETED_STATUSES: frozenset[str] = frozenset({"completed", "succeeded"})
 _FAILED_STATUSES: frozenset[str] = frozenset({"failed", "cancelled", "expired"})
+_PROMPT_ARTIFACT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:aspect\s+ratio\s*)?\d{1,2}\s*:\s*\d{1,2}\b", re.IGNORECASE),
+    re.compile(r"\b(?:in\s+the\s+)?(?:top|bottom|upper|lower)\s+\d{1,2}%", re.IGNORECASE),
+    re.compile(r"\b\d{1,2}%"),
+    re.compile(
+        r"\b(?:for\s+)?(?:captions?|subtitles?|ui\s+overlays?|text\s+overlays?|safe\s+zones?)\b",
+        re.IGNORECASE,
+    ),
+)
+_DANGLING_CONNECTORS = re.compile(r"(?:\b(?:and|for|in\s+the)\b\s*)+(?=[.,;]|$)", re.IGNORECASE)
+_SPACE_BEFORE_PUNCT = re.compile(r"\s+([.,;])")
+_NO_TEXT_GUARD_CLAUSE = "No on-screen text, no numbers, no logos."
+
+
+def sanitize_video_prompt(prompt: str) -> str:
+    """Strip numeric layout/overlay tokens that Veo may render verbatim onto video frames."""
+    cleaned = prompt
+    for pattern in _PROMPT_ARTIFACT_PATTERNS:
+        cleaned = pattern.sub(" ", cleaned)
+    cleaned = _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(cleaned.split()))
+    cleaned = _DANGLING_CONNECTORS.sub("", cleaned)
+    cleaned = _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(cleaned.split())).strip(" ,;")
+    if not cleaned:
+        return _NO_TEXT_GUARD_CLAUSE
+    if "no on-screen text" in cleaned.lower():
+        return cleaned
+    sep = " " if cleaned.endswith((".", "!", "?")) else ". "
+    return f"{cleaned}{sep}{_NO_TEXT_GUARD_CLAUSE}"
 
 
 @dataclass(frozen=True)
@@ -158,7 +187,7 @@ class OpenRouterVideoClient:
         """Submit a 9:16 720p silent video generation job to OpenRouter."""
         body: dict[str, object] = {
             "model": self._model,
-            "prompt": prompt,
+            "prompt": sanitize_video_prompt(prompt),
             "duration": VIDEO_SCENE_API_DURATION[scene_number],
             "aspect_ratio": "9:16",
             "resolution": VIDEO_RESOLUTION,

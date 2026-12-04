@@ -28,6 +28,7 @@ from video_ad_director.video_client import (
     VIDEO_SCENE_COST_USD,
     FakeVideoClient,
     OpenRouterVideoClient,
+    sanitize_video_prompt,
 )
 from video_ad_director.video_judge import (
     CORRUPT_CLIP_REASON,
@@ -124,7 +125,7 @@ async def test_openrouter_video_client_submit_scene_shared_and_standalone(
     assert job1.response_url == "https://openrouter.ai/api/v1/videos/vid-123/content?index=0"
     assert seen_bodies[0] == {
         "model": "google/veo-3.1-lite",
-        "prompt": "Handheld dolly shot",
+        "prompt": "Handheld dolly shot. No on-screen text, no numbers, no logos.",
         "duration": 4,
         "aspect_ratio": "9:16",
         "resolution": "720p",
@@ -140,6 +141,25 @@ async def test_openrouter_video_client_submit_scene_shared_and_standalone(
     assert job2.response_url == "https://openrouter.ai/api/v1/videos/vid-456/content?index=0"
     assert seen_bodies[2]["duration"] == 8
     assert job3.response_url == "https://openrouter.ai/api/v1/videos/vid-789/content?index=0"
+
+
+def test_sanitize_video_prompt_removes_layout_numbers_and_preserves_motion() -> None:
+    """sanitize_video_prompt strips ratio/percentage/UI tokens without duplicating guards."""
+    legacy = (
+        "Handheld dolly shot. Vertical 9:16 framing with negative space in the "
+        "top 25% and bottom 35% safe zone for captions and UI overlays."
+    )
+    sanitized = sanitize_video_prompt(legacy)
+    assert "9:16" not in sanitized
+    assert "25%" not in sanitized
+    assert "35%" not in sanitized
+    assert "UI overlays" not in sanitized
+    assert sanitized.startswith("Handheld dolly shot.")
+    assert sanitized.endswith("No on-screen text, no numbers, no logos.")
+
+    clean_once = f"Tracking shot of founder at desk. {SAFE_ZONE_DECLARATION}"
+    assert sanitize_video_prompt(clean_once) == clean_once
+    assert sanitize_video_prompt("9:16 safe zone") == "No on-screen text, no numbers, no logos."
 
 
 async def test_openrouter_video_client_submit_errors_raise() -> None:

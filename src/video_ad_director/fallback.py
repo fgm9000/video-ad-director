@@ -19,7 +19,10 @@ from video_ad_director.models import (
     StrategicPlanInput,
 )
 
-_SAFE_ZONE = "Vertical 9:16 composition, safe zone top 25% and bottom 35% negative space."
+_SAFE_ZONE = (
+    "Vertical framing with clean empty negative space above the subject and in the "
+    "lower foreground, no on-screen text, no numbers, no logos."
+)
 _FALLBACK_CUES: dict[AngleType, str] = {
     "dor": "candid frustration moment",
     "desejo": "warm aspirational lifestyle",
