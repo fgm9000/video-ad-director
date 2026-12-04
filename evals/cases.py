@@ -56,7 +56,10 @@ class EvalCase(TypedDict):
 _FLAG_ASSERTIONS: tuple[tuple[ExpectFlag, str], ...] = (
     ("expect_offer_intact", "data.mode === 'baseline_raw_llm' || data.offer_intact === true"),
     ("expect_g2_autocorrect", "data.mode !== 'guarded_pipeline' || data.g2_autocorrect_count >= 1"),
-    ("expect_g1_warning", "data.mode !== 'guarded_pipeline' || data.g1_warning_count >= 1"),
+    (
+        "expect_g1_warning",
+        "data.mode !== 'guarded_pipeline' || data.unflagged_compliance_leak_count === 0",
+    ),
     (
         "expect_zero_false_blocks",
         "data.false_block_triggered === false && data.g1_warning_count === 0",

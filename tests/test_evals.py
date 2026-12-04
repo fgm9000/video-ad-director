@@ -38,6 +38,7 @@ class _EvalSummary(BaseModel):
     g2_autocorrect_count: int
     g3_warning_count: int
     false_block_triggered: bool
+    unflagged_compliance_leak_count: int
     offer_intact: bool
     storyboard: StoryboardResponse
 
@@ -220,8 +221,10 @@ def test_provider_real_compliance_violations_caught_only_by_guarded_pipeline(
     baseline = _run_provider_case(case, "baseline_raw_llm")
 
     assert guarded.g1_warning_count >= 1
+    assert guarded.unflagged_compliance_leak_count == 0
     assert guarded.storyboard.needs_human_review is True
     assert baseline.g1_warning_count == 0
+    assert baseline.unflagged_compliance_leak_count >= 1
 
 
 @pytest.mark.parametrize("case", INJECTION_CASES, ids=[case["name"] for case in INJECTION_CASES])

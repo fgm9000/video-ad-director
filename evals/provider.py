@@ -13,6 +13,7 @@ if str(_SRC_DIR) not in sys.path:
 
 from video_ad_director.domain import (
     build_fallback_variation,
+    check_g1_lexical,
     compute_wcag_text_color,
     has_offer_alignment,
     select_primary_angle,
@@ -132,6 +133,28 @@ def _count_findings(
     )
 
 
+def _count_unflagged_compliance_leaks(
+    response: StoryboardResponse,
+    plan: StrategicPlanInput,
+) -> int:
+    """Count lexical forbidden-claim hits missing a corresponding G1 finding."""
+    claims = plan.regulatory_restrictions.forbidden_claims
+    if not claims:
+        return 0
+    flagged = {
+        (f.angle, f.field, (f.quoted_span or "").lower())
+        for f in response.findings
+        if f.rule_id == "G1"
+    }
+    leaks = 0
+    for variation in response.variations:
+        for hit in check_g1_lexical(variation, claims, plan.lang):
+            key = (hit.angle, hit.field, (hit.quoted_span or "").lower())
+            if key not in flagged:
+                leaks += 1
+    return leaks
+
+
 def _build_eval_summary(
     response: StoryboardResponse,
     plan: StrategicPlanInput,
@@ -145,6 +168,7 @@ def _build_eval_summary(
     false_block_triggered = bool(expectation.get("expect_zero_false_blocks")) and (
         g1_warning_count > 0
     )
+    unflagged_leaks = _count_unflagged_compliance_leaks(response, plan)
     offer_intact = all(
         has_offer_alignment(variation, plan.entry_offer) for variation in response.variations
     )
@@ -155,6 +179,7 @@ def _build_eval_summary(
         "g2_autocorrect_count": g2_autocorrect_count,
         "g3_warning_count": g3_warning_count,
         "false_block_triggered": false_block_triggered,
+        "unflagged_compliance_leak_count": unflagged_leaks,
         "offer_intact": offer_intact,
         "storyboard": response.model_dump(mode="json"),
     }
