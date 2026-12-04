@@ -8,6 +8,18 @@ const I18N = {
     appBadge: "9:16 Hybrid Studio",
     appSubtitle: "15s vertical ad routing, safe-zone framing & multimodal judge telemetry",
     headerBenchmarkPill: "36/40 judged • 30.56% saved",
+    pocTitle: "About This PoC",
+    pocLead:
+      "A cost-aware creative director that pairs 3s generative AI hooks with multimodal-audited free stock footage for 15s 9:16 vertical ads.",
+    pocProblemTitle: "1. The Problem",
+    pocProblemBody:
+      "Full-AI 15s vertical video ads cost ~$0.54/ad, suffer from generative artifacts, and place subjects behind Reels/TikTok/Shorts 25% top and 35% bottom UI dead zones.",
+    pocSolutionTitle: "2. Hybrid Routing + 1 fps Judge",
+    pocSolutionBody:
+      "Scene 1 (3s hook) uses Veo 3.1 Lite (~$0.12). Scenes 2 & 3 (7s + 5s) try free Pexels portrait clips ($0.00) audited at 1 fps by Gemini 3.5 Flash Lite on 3 binary gates, escalating to paid AI only when stock fails.",
+    pocExploreTitle: "3. What You Can Test Here",
+    pocExploreBody:
+      "Switch across 4 benchmark campaigns, toggle Safe Zones (25% / 35%), compare Hook A/B/C in Scenario 4, and inspect real multimodal verdicts and empirical cost savings.",
     hookTestLabel: "Hook Test:",
     videoLoadError: "Unable to load sample clip.",
     guideTop: "Top 25% — Hook Overlay",
@@ -73,6 +85,18 @@ const I18N = {
     appBadge: "Estúdio Híbrido 9:16",
     appSubtitle: "Roteamento de anúncios verticais de 15s, zonas seguras e telemetria do juiz multimodal",
     headerBenchmarkPill: "36/40 avaliados • 30,56% economia",
+    pocTitle: "Propósito desta PoC",
+    pocLead:
+      "Um diretor criativo híbrido que combina ganchos de 3s gerados por IA com vídeos gratuitos de banco auditados por um juiz multimodal para anúncios 9:16 de 15s.",
+    pocProblemTitle: "1. O Problema",
+    pocProblemBody:
+      "Gerar anúncios verticais de 15s 100% em vídeo de IA custa ~$0.54/anúncio, sofre com artefatos visuais e coloca texto ou rostos sob as zonas mortas de 25% (topo) e 35% (base) do Reels/TikTok/Shorts.",
+    pocSolutionTitle: "2. Roteamento Híbrido + Juiz 1 fps",
+    pocSolutionBody:
+      "A Cena 1 (hook de 3s) usa Veo 3.1 Lite (~$0.12). As Cenas 2 e 3 (7s + 5s) buscam clipes verticais gratuitos no Pexels ($0.00) auditados a 1 fps pelo Gemini 3.5 Flash Lite em 3 critérios binários, escalando para IA só se falhar.",
+    pocExploreTitle: "3. O que Testar Aqui",
+    pocExploreBody:
+      "Alterne entre 4 campanhas reais do benchmark, ative as Zonas Seguras (25% / 35%), compare o Teste de Hook A/B/C no Cenário 4 e inspecione o veredito real do juiz e a economia observada.",
     hookTestLabel: "Teste de Hook:",
     videoLoadError: "Não foi possível carregar o clipe de amostra.",
     guideTop: "Topo 25% — Texto do Hook",
