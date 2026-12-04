@@ -1,0 +1,45 @@
+{
+  "business_name": "Café Brasa",
+  "industry": "E-commerce D2C",
+  "entry_offer": "Kit degustação 20% off",
+  "target_audience": "Apreciadores de café especial que preparam espresso e coado em casa",
+  "ad_copy_angles": [
+    {
+      "angle_type": "desejo",
+      "hook": "Acorde com aroma de torra fresca artesanal direto na sua xícara",
+      "rationale": "Explora o prazer sensorial do café recém-torrado na rotina da manhã."
+    },
+    {
+      "angle_type": "dor",
+      "hook": "Cansado de café velho de mercado com gosto amargo e queimado?",
+      "rationale": "Ataca a frustração com grãos oxidados sem data de torra."
+    },
+    {
+      "angle_type": "logica",
+      "hook": "Torra semanal sob demanda com 3 perfis de moagem na medida",
+      "rationale": "Explica frescor rastreável e custo por xícara menor que cafeteria."
+    },
+    {
+      "angle_type": "prova_social",
+      "hook": "Mais de 4.200 assinantes avaliam o kit inicial com 4,9 estrelas",
+      "rationale": "Valida qualidade e recompra entre consumidores exigentes."
+    }
+  ],
+  "objections": [
+    "Café especial custa muito caro para o dia a dia",
+    "Não tenho moedor profissional em casa"
+  ],
+  "lang": "pt",
+  "brand_color": "#7C2D12",
+  "logo_url": null,
+  "hook_to_launch_first": "Acorde com aroma de torra fresca artesanal direto na sua xícara",
+  "regulatory_restrictions": {
+    "forbidden_claims": [
+      "emagrecedor",
+      "cura cansaço"
+    ],
+    "notes": "Evitar qualquer alegação funcional ou medicinal."
+  },
+  "user_instructions": "Priorizar cenas de extração lenta em luz quente matinal.",
+  "cta_override": null
+}

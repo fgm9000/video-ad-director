@@ -1,0 +1,45 @@
+{
+  "business_name": "FlowLedger",
+  "industry": "B2B SaaS / Fintech",
+  "entry_offer": "Free cash-flow audit",
+  "target_audience": "SaaS founders and finance leads at 10-to-100 person startups",
+  "ad_copy_angles": [
+    {
+      "angle_type": "logica",
+      "hook": "Stop reconciling 4 spreadsheets to calculate monthly runway",
+      "rationale": "Quantifies weekly finance hours saved with automated cash-flow forecasting."
+    },
+    {
+      "angle_type": "dor",
+      "hook": "Surprise burn spikes kill startup runway before board meetings",
+      "rationale": "Highlights blind spots from delayed bank and billing syncs."
+    },
+    {
+      "angle_type": "desejo",
+      "hook": "Close monthly cash reports in 10 minutes with live runway clarity",
+      "rationale": "Paints the calm of real-time treasury visibility."
+    },
+    {
+      "angle_type": "prova_social",
+      "hook": "How 320 SaaS finance teams cut close time by half",
+      "rationale": "Establishes peer credibility among B2B software operators."
+    }
+  ],
+  "objections": [
+    "We already track cash flow in spreadsheets",
+    "ERP integrations usually take weeks to configure"
+  ],
+  "lang": "en",
+  "brand_color": "#1E3A8A",
+  "logo_url": "https://example.com/assets/flowledger-logo.png",
+  "hook_to_launch_first": "Stop reconciling 4 spreadsheets to calculate monthly runway",
+  "regulatory_restrictions": {
+    "forbidden_claims": [
+      "guaranteed ROI",
+      "zero financial risk"
+    ],
+    "notes": "Do not promise fixed financial returns or risk-free treasury outcomes."
+  },
+  "user_instructions": "Keep visual tone clean, modern, and focused on B2B dashboard clarity.",
+  "cta_override": "Get Free Audit"
+}

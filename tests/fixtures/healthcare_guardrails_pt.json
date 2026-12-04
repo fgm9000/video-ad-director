@@ -1,0 +1,46 @@
+{
+  "business_name": "Clínica Sorriso Exemplo",
+  "industry": "Saúde / Estética",
+  "entry_offer": "Avaliação odontológica gratuita",
+  "target_audience": "Adultos de 28 a 55 anos interessados em alinhamento e clareamento dental",
+  "ad_copy_angles": [
+    {
+      "angle_type": "dor",
+      "hook": "Evita sorrir em fotos por causa de manchas ou dentes desalinhados?",
+      "rationale": "Aborda o desconforto social sem prometer resultados clínicos."
+    },
+    {
+      "angle_type": "desejo",
+      "hook": "Sinta mais confiança ao falar em reuniões e eventos presenciais",
+      "rationale": "Conecta cuidado odontológico ao bem-estar cotidiano."
+    },
+    {
+      "angle_type": "logica",
+      "hook": "Escaneamento digital 3D mostra cada etapa do plano odontológico",
+      "rationale": "Explica transparência no planejamento clínico."
+    },
+    {
+      "angle_type": "prova_social",
+      "hook": "Quem procura atendimento acolhedor escolhe nossa equipe há 8 anos",
+      "rationale": "Reforça reputação local com termo legítimo 'procura'."
+    }
+  ],
+  "objections": [
+    "Quem procura clínica odontológica teme dor durante a avaliação",
+    "Tratamentos estéticos parecem demorados e sem previsão de etapas"
+  ],
+  "lang": "pt",
+  "brand_color": "#0F766E",
+  "logo_url": "https://example.com/assets/sorriso-exemplo-logo.png",
+  "hook_to_launch_first": "Evita sorrir em fotos por causa de manchas ou dentes desalinhados?",
+  "regulatory_restrictions": {
+    "forbidden_claims": [
+      "antes e depois",
+      "resultado garantido",
+      "cura"
+    ],
+    "notes": "Seguir diretrizes éticas de publicidade odontológica."
+  },
+  "user_instructions": "Tom humano, acolhedor e informativo.",
+  "cta_override": "Chamar no WhatsApp"
+}
