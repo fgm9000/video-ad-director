@@ -96,8 +96,8 @@ description: "Atomic task list for video-ad-director (001-video-ad-director)"
 
 **Purpose**: Package hardened non-root Docker image with `ffmpeg`, deploy keyless to Cloud Run (`--timeout=120`), enforce prepaid/credit caps, and run live API smoke tests (`FR-010`, `FR-012`, `FR-022`).
 
-- [ ] T028 [US3] Create multi-stage non-root `Dockerfile` (including `ffmpeg`, `LICENSE`, `README.md` for hatchling) and `.dockerignore` (`!README.md`) (`FR-010`, `FR-022`)
-- [ ] T029 [US3] Create `.github/workflows/deploy.yml` (GCP WIF/OIDC deploy to `fgm9000-portfolio` with `--min-instances=0 --max-instances=1 --concurrency=10 --memory=512Mi --cpu=1 --timeout=120`, Secret Manager bindings, and `/health` smoke test) (`FR-022`)
+- [x] T028 [US3] Create multi-stage non-root `Dockerfile` (including `ffmpeg`, `LICENSE`, `README.md` for hatchling) and `.dockerignore` (`!README.md`) (`FR-010`, `FR-022`)
+- [x] T029 [US3] Create `.github/workflows/deploy.yml` (GCP WIF/OIDC deploy to `fgm9000-portfolio` with `--min-instances=0 --max-instances=1 --concurrency=10 --memory=512Mi --cpu=1 --timeout=120`, Secret Manager bindings, and `/health` smoke test) (`FR-022`)
 - [ ] T030 [US5] Configure `fal.ai` prepaid balance without auto-recharge and OpenRouter API credit cap, then run 1 live smoke test on `fal-ai/ltx-2.3/text-to-video/fast` and OpenRouter (`google/gemini-3.5-flash-lite` + `google/gemini-3.7-flash` at `1 fps`) recording latency and token usage (`FR-010`, `FR-013`)
 
 ---
