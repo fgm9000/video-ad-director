@@ -47,7 +47,7 @@ select = ["E", "F", "I", "B", "UP", "S", "N", "SIM"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "evals"]
 python_version = "3.12"
 mypy_path = ["src", "."]
 

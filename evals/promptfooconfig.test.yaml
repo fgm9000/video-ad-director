@@ -1,0 +1,26 @@
+description: "Video Ad Director — Held-Out Test Evaluation Suite (baseline vs. guarded vs. degraded)"
+
+prompts:
+  - "Evaluate strategic plan"
+
+providers:
+  - id: "file://provider.py"
+    label: "baseline_raw_llm"
+    config:
+      mode: "baseline_raw_llm"
+  - id: "file://provider.py"
+    label: "guarded_pipeline"
+    config:
+      mode: "guarded_pipeline"
+  - id: "file://provider.py"
+    label: "degraded_fallback"
+    config:
+      mode: "degraded_fallback"
+
+tests: "file://cases.py:get_test_tests"
+
+evaluateOptions:
+  maxConcurrency: 1
+
+commandLineOptions:
+  write: false

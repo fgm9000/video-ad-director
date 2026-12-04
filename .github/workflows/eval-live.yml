@@ -1,0 +1,41 @@
+name: Live Promptfoo Evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "OpenRouter text model name for evaluation"
+        required: false
+        default: "google/gemini-3.5-flash-lite"
+        type: string
+      suite:
+        description: "test = held-out ground-truth suite (default); dev = tuning suite"
+        required: false
+        default: "test"
+        type: choice
+        options:
+          - test
+          - dev
+
+jobs:
+  eval-live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: uv sync --frozen
+      - name: Run Live Promptfoo Evaluation
+        run: uv run npx --yes promptfoo@0.109.0 eval -c "evals/${EVAL_CONFIG}" --no-cache --no-write -o eval-results-live.json
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LLM_TEXT_MODEL: ${{ inputs.model || 'google/gemini-3.5-flash-lite' }}
+          EVAL_CONFIG: ${{ inputs.suite == 'dev' && 'promptfooconfig.yaml' || 'promptfooconfig.test.yaml' }}
+      - name: Upload Live Evaluation Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results-live
+          path: eval-results-live.json

@@ -75,9 +75,9 @@ description: "Atomic task list for video-ad-director (001-video-ad-director)"
 
 **Purpose**: Build Promptfoo evaluation suites separating `dev` and Fabio's held-out `test` set, measuring violation containment, false-block rate, and Prompt Injection invariants (`FR-019`).
 
-- [ ] T023 [US5] Implement `evals/cases.py` with Fabio's expected-answer ground-truth split into `dev` and held-out `test` suites (happy paths, edge cases, `"procura"`/`"cura"` false-block traps, channel CTA traps, and Prompt Injection invariance cases) (`FR-019`, `FR-024`)
-- [ ] T024 [US5] Implement `evals/provider.py` and `evals/promptfooconfig.yaml` comparing `baseline_raw_llm`, `guarded_pipeline`, and `degraded_fallback` side-by-side, and add `"evals"` to `[tool.mypy] files` in `pyproject.toml` (`FR-019`)
-- [ ] T025 [P] [US5] Write `tests/test_evals.py` validating offline integration against `FakeModelClient` and create `.github/workflows/eval-live.yml` (`workflow_dispatch` executing real `google/gemini-3.5-flash-lite` / `google/gemini-3.7-flash` on held-out `test` cases) (`FR-019`, `FR-022`)
+- [x] T023 [US5] Implement `evals/cases.py` with Fabio's expected-answer ground-truth split into `dev` and held-out `test` suites (happy paths, edge cases, `"procura"`/`"cura"` false-block traps, channel CTA traps, and Prompt Injection invariance cases) (`FR-019`, `FR-024`)
+- [x] T024 [US5] Implement `evals/provider.py` and `evals/promptfooconfig.yaml` comparing `baseline_raw_llm`, `guarded_pipeline`, and `degraded_fallback` side-by-side, and add `"evals"` to `[tool.mypy] files` in `pyproject.toml` (`FR-019`)
+- [x] T025 [P] [US5] Write `tests/test_evals.py` validating offline integration against `FakeModelClient` and create `.github/workflows/eval-live.yml` (`workflow_dispatch` executing real `google/gemini-3.5-flash-lite` / `google/gemini-3.7-flash` on held-out `test` cases) (`FR-019`, `FR-022`)
 
 ---
 
