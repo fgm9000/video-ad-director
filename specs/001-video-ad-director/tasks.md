@@ -64,10 +64,10 @@ description: "Atomic task list for video-ad-director (001-video-ad-director)"
 
 **Purpose**: Expose HTTP endpoints, constant-time `X-Demo-Key` verification, partial in-memory IP/daily rate limits, and PII-free structured logging (`FR-011`, `FR-012`, `FR-016`).
 
-- [ ] T019 [P] [US3] Implement `src/video_ad_director/settings.py` using `pydantic-settings` (`Annotated[list[str], NoDecode]` for CORS origins, `OPENROUTER_API_KEY`, `FAL_KEY`, `PEXELS_API_KEY`, `LIVE_RENDER_TOKEN`, `JOB_TOKEN_SECRET`, model IDs, default `$0.80` budget cap) (`FR-012`, `FR-016`)
-- [ ] T020 [P] [US3] Implement `src/video_ad_director/limits.py` with partial per-instance IP/daily rate limiter (last hop of `X-Forwarded-For`) and constant-time `hmac.compare_digest` verification helper for `X-Demo-Key` (`FR-012`, `FR-016`)
-- [ ] T021 [US1] [US2] [US3] Implement `src/video_ad_director/api.py` with `create_app(...)` factory exposing `GET /` (-> `/docs`), `GET /health`, `GET /healthz`, `GET /v1/quota`, `POST /v1/video-ads/storyboard`, `POST /v1/video-ads/route-preview`, `POST /v1/video-ads/render`, `POST /v1/video-ads/hook-test`, `GET /v1/video-ads/jobs/{job_token}`, CORS, and single-line JSON logging without PII or secrets (`FR-011`, `FR-012`, `FR-016`)
-- [ ] T022 [P] [US1] [US2] [US3] Write API contract & auth tests in `tests/test_api_and_limits.py` covering `401`/`403` on bad/missing `X-Demo-Key`, `502`/`503` on Pexels outage without key, `422` on missing `ad_copy_angles`/`objections`, `X-Forwarded-For` last-hop parsing, and `job_token` polling
+- [x] T019 [P] [US3] Implement `src/video_ad_director/settings.py` using `pydantic-settings` (`Annotated[list[str], NoDecode]` for CORS origins, `OPENROUTER_API_KEY`, `FAL_KEY`, `PEXELS_API_KEY`, `LIVE_RENDER_TOKEN`, `JOB_TOKEN_SECRET`, model IDs, default `$0.80` budget cap) (`FR-012`, `FR-016`)
+- [x] T020 [P] [US3] Implement `src/video_ad_director/limits.py` with partial per-instance IP/daily rate limiter (last hop of `X-Forwarded-For`) and constant-time `hmac.compare_digest` verification helper for `X-Demo-Key` (`FR-012`, `FR-016`)
+- [x] T021 [US1] [US2] [US3] Implement `src/video_ad_director/api.py` with `create_app(...)` factory exposing `GET /` (-> `/docs`), `GET /health`, `GET /healthz`, `GET /v1/quota`, `POST /v1/video-ads/storyboard`, `POST /v1/video-ads/route-preview`, `POST /v1/video-ads/render`, `POST /v1/video-ads/hook-test`, `GET /v1/video-ads/jobs/{job_token}`, CORS, and single-line JSON logging without PII or secrets (`FR-011`, `FR-012`, `FR-016`)
+- [x] T022 [P] [US1] [US2] [US3] Write API contract & auth tests in `tests/test_api_and_limits.py` covering `401`/`403` on bad/missing `X-Demo-Key`, `502`/`503` on Pexels outage without key, `422` on missing `ad_copy_angles`/`objections`, `X-Forwarded-For` last-hop parsing, and `job_token` polling
 
 ---
 
