@@ -7,7 +7,27 @@
     "ai_judge_pass": 14,
     "stock_completed": 20,
     "stock_judge_pass": 7,
-    "human_review_status": "pending",
+    "human_review_status": "completed",
+    "human_labeled_count": 36,
+    "human_overall_agree": 24,
+    "human_no_defect_agree": 33,
+    "human_scene_match_agree": 26,
+    "human_safe_zone_agree": 26,
+    "human_false_negatives": 0,
+    "half_a": {
+      "n": 20,
+      "overall": 13,
+      "scene_match": 14,
+      "safe_zone_clear": 14,
+      "no_visual_defect": 19
+    },
+    "half_b": {
+      "n": 16,
+      "overall": 11,
+      "scene_match": 12,
+      "safe_zone_clear": 12,
+      "no_visual_defect": 14
+    },
     "full_ai_4_ads_usd": 2.16,
     "hybrid_4_ads_usd": 1.50,
     "savings_usd": 0.66,

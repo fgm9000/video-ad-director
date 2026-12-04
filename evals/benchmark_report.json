@@ -1,0 +1,29 @@
+{
+  "splits": {
+    "A": {
+      "labeled_count": 20,
+      "judge_evaluated_count": 20,
+      "human_pass_count": 4,
+      "overall_pass_agree": 13,
+      "scene_match_agree": 14,
+      "safe_zone_clear_agree": 14,
+      "no_visual_defect_agree": 19
+    },
+    "B": {
+      "labeled_count": 16,
+      "judge_evaluated_count": 16,
+      "human_pass_count": 5,
+      "overall_pass_agree": 11,
+      "scene_match_agree": 12,
+      "safe_zone_clear_agree": 12,
+      "no_visual_defect_agree": 14
+    }
+  },
+  "routing_cost": {
+    "full_ai_total_usd": 2.16,
+    "hybrid_total_usd": 1.5,
+    "savings_usd": 0.66,
+    "savings_pct": 30.56,
+    "estimated_judge_cost_usd": 0.016
+  }
+}

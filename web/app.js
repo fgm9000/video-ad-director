@@ -42,8 +42,8 @@ const I18N = {
     metricHybridLabel: "Hybrid Routing (Observed)",
     metricActiveCostLabel: "Selected Ad Routing",
     metricHumanLabel: "Human-vs-Judge Agreement",
-    humanReviewPending: "Pending blind human review",
-    metricHumanSub: "Unverified until blind review completes",
+    humanReviewValue: "24/36 overall • 33/36 defects",
+    metricHumanSub: "Half A 13/20 • Half B 11/16 • 0 false negatives",
     connectApiHeading: "Connect Local API",
     optionalBadge: "Optional",
     apiHelpText: "Test a locally running FastAPI backend without leaving the static playground.",
@@ -71,7 +71,7 @@ const I18N = {
       `${s.total_completed}/${s.total_planned} clips generated & judged (${s.ai_completed} AI + ${s.stock_completed} Pexels)`,
       `${s.ai_judge_pass}/${s.ai_completed} AI hooks passed 3/3`,
       `${s.stock_judge_pass}/${s.stock_completed} Pexels clips passed 3/3`,
-      "Human-vs-judge agreement: Pending blind human review"
+      `Blind human agreement (n=${s.human_labeled_count}): ${s.human_overall_agree}/${s.human_labeled_count} overall (Half A ${s.half_a.overall}/${s.half_a.n}, Half B ${s.half_b.overall}/${s.half_b.n}), ${s.human_no_defect_agree}/${s.human_labeled_count} defects, ${s.human_false_negatives} false negatives`
     ],
     apiSending: "Sending POST request...",
     apiOfflineTitle: "Local server unreachable or offline",
@@ -119,8 +119,8 @@ const I18N = {
     metricHybridLabel: "Roteamento Híbrido (Observado)",
     metricActiveCostLabel: "Custo do Anúncio Selecionado",
     metricHumanLabel: "Concordância Humano vs. Juiz",
-    humanReviewPending: "Aguardando revisão humana cega",
-    metricHumanSub: "Não verificado até a revisão cega concluir",
+    humanReviewValue: "24/36 geral • 33/36 defeitos",
+    metricHumanSub: "Metade A 13/20 • Metade B 11/16 • 0 falsos negativos",
     connectApiHeading: "Conectar API Local",
     optionalBadge: "Opcional",
     apiHelpText: "Teste um backend FastAPI local sem sair do playground estático.",
@@ -148,7 +148,7 @@ const I18N = {
       `${s.total_completed}/${s.total_planned} clipes gerados e julgados (${s.ai_completed} AI + ${s.stock_completed} Pexels)`,
       `${s.ai_judge_pass}/${s.ai_completed} hooks AI aprovados 3/3`,
       `${s.stock_judge_pass}/${s.stock_completed} clipes Pexels aprovados 3/3`,
-      "Concordância humano vs. juiz: Aguardando revisão humana cega"
+      `Concordância humana cega (n=${s.human_labeled_count}): ${s.human_overall_agree}/${s.human_labeled_count} geral (Metade A ${s.half_a.overall}/${s.half_a.n}, Metade B ${s.half_b.overall}/${s.half_b.n}), ${s.human_no_defect_agree}/${s.human_labeled_count} defeitos, ${s.human_false_negatives} falsos negativos`
     ],
     apiSending: "Enviando requisição POST...",
     apiOfflineTitle: "Servidor local inacessível ou offline",
